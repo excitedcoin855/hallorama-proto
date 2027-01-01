@@ -2,8 +2,10 @@
 #include "HalloramaWorldStateSubsystem.h"
 #include "HalloramaSaveSubsystem.h"
 #include "HalloramaFogControllerComponent.h"
+#include "HalloramaSkyWarpSubsystem.h"
 #include "HalloramaTraceLogger.h"
 #include "Dom/JsonObject.h"
+#include "Engine/GameInstance.h"
 
 static void LogDevCmd(
 	const TSharedPtr<FHalloramaTraceLogger>& Logger,
@@ -29,7 +31,8 @@ bool FHalloramaDevCommandRouter::Execute(
 	UHalloramaSaveSubsystem* SaveSubsystem,
 	UHalloramaFogControllerComponent* FogController,
 	FString& OutMessage,
-	TSharedPtr<FHalloramaTraceLogger> TraceLogger
+	TSharedPtr<FHalloramaTraceLogger> TraceLogger,
+	UHalloramaSkyWarpSubsystem* SkyWarp
 )
 {
 	const FString Trimmed = CommandLine.TrimStartAndEnd();
@@ -174,6 +177,36 @@ bool FHalloramaDevCommandRouter::Execute(
 		OutMessage = FString::Printf(TEXT("district=%s"), *DistrictId);
 		LogDevCmd(TraceLogger, Trimmed, true, OutMessage);
 		return true;
+	}
+
+	if (Verb == TEXT("warp"))
+	{
+		if (Tokens.Num() < 2)
+		{
+			OutMessage = TEXT("Usage: warp <D01..D12>");
+			LogDevCmd(TraceLogger, Trimmed, false, OutMessage);
+			return false;
+		}
+		const FString TargetDistrict = Tokens[1].ToUpper();
+		if (!SkyWarp && SaveSubsystem)
+		{
+			if (UGameInstance* GI = SaveSubsystem->GetGameInstance())
+			{
+				SkyWarp = GI->GetSubsystem<UHalloramaSkyWarpSubsystem>();
+			}
+		}
+		if (!SkyWarp)
+		{
+			OutMessage = TEXT("SkyWarpSubsystem unavailable");
+			LogDevCmd(TraceLogger, Trimmed, false, OutMessage);
+			return false;
+		}
+		const bool bStarted = SkyWarp->BeginWarp(TargetDistrict);
+		OutMessage = bStarted
+			? FString::Printf(TEXT("warping to %s"), *TargetDistrict)
+			: FString::Printf(TEXT("warp to %s rejected (busy or unknown district)"), *TargetDistrict);
+		LogDevCmd(TraceLogger, Trimmed, bStarted, OutMessage);
+		return bStarted;
 	}
 
 	if (Verb == TEXT("quicksave"))

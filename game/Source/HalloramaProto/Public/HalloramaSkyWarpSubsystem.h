@@ -1,0 +1,94 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "TimerManager.h"
+#include "HalloramaSkyWarpSubsystem.generated.h"
+
+class UHalloramaWorldStateSubsystem;
+class UHalloramaFogControllerComponent;
+class UHalloramaSaveSubsystem;
+class FHalloramaTraceLogger;
+
+UENUM(BlueprintType)
+enum class EHalloramaWarpPhase : uint8
+{
+	Idle,
+	WarpingOut,
+	Transitioning,
+	WarpingIn
+};
+
+DECLARE_MULTICAST_DELEGATE_TwoParams(
+	FOnHalloramaWarpCurtainChanged,
+	float /*CurtainAlpha*/,
+	EHalloramaWarpPhase /*Phase*/
+);
+
+DECLARE_MULTICAST_DELEGATE_OneParam(
+	FOnHalloramaWarpAudioCue,
+	FName /*CueName*/
+);
+
+/**
+ * Async Sky-Warp transition controller (0.5-1.5s, timer-driven, zero Tick polling).
+ * Preserves WorldState across warps and snapshots pre-warp district/transform so
+ * mid-warp quicksaves safely clamp instead of failing or capturing torn state.
+ */
+UCLASS()
+class HALLORAMAPROTO_API UHalloramaSkyWarpSubsystem : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+
+	void SetDependenciesForTest(
+		UHalloramaWorldStateSubsystem* InWS,
+		UHalloramaSaveSubsystem* InSS,
+		UHalloramaFogControllerComponent* InFC,
+		TSharedPtr<FHalloramaTraceLogger> InLogger = nullptr
+	);
+
+	bool BeginWarp(
+		const FString& TargetDistrictId,
+		float DurationSec = 0.8f,
+		const FVector& CurrentLocation = FVector::ZeroVector,
+		const FRotator& CurrentRotation = FRotator::ZeroRotator
+	);
+
+	/** Deterministic completion helper for headless Automation Tests. */
+	void CompleteWarpImmediatelyForTest();
+
+	bool IsWarping() const { return CurrentPhase != EHalloramaWarpPhase::Idle; }
+	EHalloramaWarpPhase GetPhase() const { return CurrentPhase; }
+	FString GetPreWarpDistrictId() const { return PreWarpDistrictId; }
+	FVector GetPreWarpLocation() const { return PreWarpLocation; }
+	FRotator GetPreWarpRotation() const { return PreWarpRotation; }
+	FString GetTargetDistrictId() const { return TargetDistrictId; }
+
+	FOnHalloramaWarpCurtainChanged OnWarpCurtainChanged;
+	FOnHalloramaWarpAudioCue OnWarpAudioCue;
+
+private:
+	void AdvanceToTransition();
+	void AdvanceToWarpingIn();
+	void FinishWarp();
+	UHalloramaSaveSubsystem* ResolveSaveSubsystem() const;
+	UHalloramaFogControllerComponent* ResolveFogController() const;
+
+	EHalloramaWarpPhase CurrentPhase = EHalloramaWarpPhase::Idle;
+	float ActiveDurationSec = 0.8f;
+
+	FString PreWarpDistrictId = TEXT("D01");
+	FVector PreWarpLocation = FVector::ZeroVector;
+	FRotator PreWarpRotation = FRotator::ZeroRotator;
+	FString TargetDistrictId;
+
+	FTimerHandle WarpTimerHandle;
+	TWeakObjectPtr<UHalloramaWorldStateSubsystem> WorldStateOverride;
+	TWeakObjectPtr<UHalloramaSaveSubsystem> SaveSubsystemOverride;
+	TWeakObjectPtr<UHalloramaFogControllerComponent> FogControllerOverride;
+	TSharedPtr<FHalloramaTraceLogger> TraceLogger;
+};

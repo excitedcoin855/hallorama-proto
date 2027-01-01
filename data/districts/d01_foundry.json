@@ -10,7 +10,7 @@
   "fog_overrides": [
     {
       "condition": { "var": "AB", "op": "==", "value": 2 },
-      "fog_mood": "echo_corrupt"
+      "fog_mood": "storm_amber"
     }
   ],
   "atmosphere": {

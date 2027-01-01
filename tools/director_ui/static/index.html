@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hallorama — Director Entity Shelf</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Hallorama Entity Shelf</h1>
+      <span id="validation-badge" class="badge">Checking...</span>
+    </div>
+    <button id="btn-sync-ue" class="primary">Push to UE</button>
+  </header>
+
+  <main>
+    <aside class="panel">
+      <h2>Entities (<code>data/entities/</code>)</h2>
+      <ul id="entity-list"></ul>
+      <hr />
+      <h2>Staging Queue (<code>inbox/</code>)</h2>
+      <ul id="inbox-list"></ul>
+    </aside>
+
+    <section class="panel viewer-panel">
+      <div class="viewer-header">
+        <h2 id="selected-title">Select an entity</h2>
+        <div id="state-tabs" class="tabs">
+          <button data-state="Intact_0" class="tab active">Intact_0</button>
+          <button data-state="Taken_1" class="tab">Taken_1</button>
+          <button data-state="Broken_2" class="tab">Broken_2</button>
+        </div>
+      </div>
+
+      <div id="preview-box" class="preview-box">
+        <img id="texture-preview" alt="State texture preview" />
+        <div id="preview-fallback" class="fallback-meta">
+          <div class="fallback-title">Offline Preview Mode</div>
+          <div id="mesh-meta">Select an entity state to inspect normalized .glb &amp; PNG paths.</div>
+        </div>
+      </div>
+
+      <div id="entity-meta" class="meta-grid"></div>
+    </section>
+
+    <aside class="panel editor-panel">
+      <h2>Safe Metadata &amp; <code>material_params</code></h2>
+      <label>Display Name <input id="edit-display-name" type="text" /></label>
+      <label>Tags (comma-separated) <input id="edit-tags" type="text" /></label>
+      <label>Notes <textarea id="edit-notes" rows="2"></textarea></label>
+      <label>State <code>material_params</code> (JSON)
+        <textarea id="edit-mat-params" rows="6"></textarea>
+      </label>
+      <div class="checkbox-row">
+        <label><input id="edit-visible" type="checkbox" /> Visible</label>
+        <label><input id="edit-collision" type="checkbox" /> Collision</label>
+      </div>
+      <button id="btn-save" class="primary">Save JSON &amp; Validate</button>
+      <pre id="status-log" class="status-log">Ready.</pre>
+    </aside>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
