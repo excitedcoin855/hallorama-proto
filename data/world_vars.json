@@ -1,0 +1,54 @@
+{
+  "schema_type": "world_vars",
+  "schema_version": "1.0.0",
+  "variables": {
+    "AB": {
+      "id": "D01.PowerCore.01",
+      "type": "uint8",
+      "default_value": 0,
+      "persistence": "echo",
+      "states": {
+        "0": "Online",
+        "1": "Taken",
+        "2": "Destroyed"
+      },
+      "description": "Primary reactor core in District 01 Foundry; taking or destroying it echoes into downstream power routing."
+    },
+    "AC": {
+      "id": "D01.Watchtower.02",
+      "type": "uint8",
+      "default_value": 0,
+      "persistence": "echo",
+      "states": {
+        "0": "Intact",
+        "1": "Sabotaged",
+        "2": "Rewired"
+      },
+      "description": "Overwatch signal tower in District 01; state modifies patrol visibility and sky-warp detection."
+    },
+    "LA": {
+      "id": "D12.SkyGate.01",
+      "type": "uint8",
+      "default_value": 0,
+      "persistence": "locked",
+      "states": {
+        "0": "Powered_Shut",
+        "1": "Forced_Open",
+        "2": "Sealed_Forever"
+      },
+      "description": "Permanent upper transit gate in District 12 Spire; once resolved it stays locked for the save."
+    },
+    "SV": {
+      "id": "D12.AriaRescue",
+      "type": "uint8",
+      "default_value": 0,
+      "persistence": "locked",
+      "states": {
+        "0": "Pending",
+        "1": "Saved_In_Time",
+        "2": "Lost_Expired"
+      },
+      "description": "Terminal outcome of Aria's T_m rescue window in District 12."
+    }
+  }
+}

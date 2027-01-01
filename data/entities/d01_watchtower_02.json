@@ -1,0 +1,40 @@
+{
+  "schema_type": "entity",
+  "schema_version": "1.0.0",
+  "entity_id": "D01.Watchtower.02",
+  "display_name": "D01 Watchtower 02",
+  "district_id": "D01",
+  "world_var": "AC",
+  "category": "structure",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "states": {
+    "Intact_0": {
+      "state_value": 0,
+      "label": "Intact",
+      "mesh": "assets/meshes/d01_watchtower_02_intact.glb",
+      "texture": "assets/textures/d01_watchtower_02_intact.png",
+      "visible": true,
+      "collision": true
+    },
+    "Taken_1": {
+      "state_value": 1,
+      "label": "Sabotaged",
+      "mesh": "assets/meshes/d01_watchtower_02_sabotaged.glb",
+      "texture": "assets/textures/d01_watchtower_02_sabotaged.png",
+      "visible": true,
+      "collision": true,
+      "vfx_cue": "smoke_plume"
+    },
+    "Broken_2": {
+      "state_value": 2,
+      "label": "Rewired",
+      "mesh": "assets/meshes/d01_watchtower_02_rewired.glb",
+      "texture": "assets/textures/d01_watchtower_02_rewired.png",
+      "visible": true,
+      "collision": true,
+      "material_params": {
+        "EmissiveStrength": 1.8
+      }
+    }
+  }
+}

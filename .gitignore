@@ -19,5 +19,6 @@ game/.idea/
 # Tooling & runtime logs
 __pycache__/
 .venv/
+.pytest_cache/
 node_modules/
 logs/

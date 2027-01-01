@@ -1,0 +1,20 @@
+{
+  "schema_type": "quicksave",
+  "schema_version": "1.0.0",
+  "save_id": "anchor_pre_d01_core_choice",
+  "save_type": "decision_anchor",
+  "parent_save_id": null,
+  "fog_mood": "calm_mist",
+  "anchor_id": "anchor_pre_d01_core_choice",
+  "anchor_label": "Before D01 Power Core Decision",
+  "timestamp_utc": "2027-01-01T09:55:00Z",
+  "district_id": "D01",
+  "player_transform": {
+    "location": [0.0, 0.0, 100.0],
+    "rotation": [0.0, 0.0, 0.0]
+  },
+  "active_timers": [],
+  "world_state": {},
+  "write_mode": "atomic_tmp",
+  "notes": "Sample schema fixture for immutable Decision Anchor snapshot."
+}

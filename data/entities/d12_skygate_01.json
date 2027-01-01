@@ -1,0 +1,36 @@
+{
+  "schema_type": "entity",
+  "schema_version": "1.0.0",
+  "entity_id": "D12.SkyGate.01",
+  "display_name": "D12 Sky Gate",
+  "district_id": "D12",
+  "world_var": "LA",
+  "category": "gate",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "states": {
+    "Intact_0": {
+      "state_value": 0,
+      "label": "Powered_Shut",
+      "mesh": "assets/meshes/d12_skygate_01_shut.glb",
+      "texture": "assets/textures/d12_skygate_01_shut.png",
+      "visible": true,
+      "collision": true
+    },
+    "Taken_1": {
+      "state_value": 1,
+      "label": "Forced_Open",
+      "mesh": "assets/meshes/d12_skygate_01_open.glb",
+      "texture": "assets/textures/d12_skygate_01_open.png",
+      "visible": true,
+      "collision": false
+    },
+    "Broken_2": {
+      "state_value": 2,
+      "label": "Sealed_Forever",
+      "mesh": "assets/meshes/d12_skygate_01_sealed.glb",
+      "texture": "assets/textures/d12_skygate_01_sealed.png",
+      "visible": true,
+      "collision": true
+    }
+  }
+}
