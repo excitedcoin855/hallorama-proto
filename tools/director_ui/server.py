@@ -1,17 +1,20 @@
-"""Director Entity Shelf localhost FastAPI server.
+"""Unified Director Studio localhost FastAPI server.
 
-Strictly bound to 127.0.0.1 with strict root path containment and shell=False subprocess calls.
+Strictly bound to 127.0.0.1 with strict root path containment, shell=False subprocess calls,
+and staging-copy schema/cross-file validation before every atomic .tmp -> os.replace write.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -25,7 +28,12 @@ from tools.ingest.config import (
     REPO_ROOT,
 )
 from tools.ingest.pipeline import ingest_single_inbox_drop
+from tools.validators.chaos_bot import run_chaos_bot
 from tools.validators.validate import validate_data_dir
+
+DATA_DISTRICTS_DIR = DATA_DIR / "districts"
+DATA_MISSIONS_DIR = DATA_DIR / "missions"
+DATA_CUTSCENES_DIR = DATA_DIR / "cutscenes"
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 UE_CMD_DEFAULT = Path(r"C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe")
@@ -50,16 +58,41 @@ def _safe_resolve_under(base: Path, rel: str) -> Path:
     return candidate
 
 
-def _load_entities_map() -> dict[str, tuple[Path, dict[str, Any]]]:
+def _load_json_map(subdir: Path, id_field: str) -> dict[str, tuple[Path, dict[str, Any]]]:
     mapping: dict[str, tuple[Path, dict[str, Any]]] = {}
-    if not DATA_ENTITIES_DIR.exists():
+    if not subdir.exists():
         return mapping
-    for json_path in sorted(DATA_ENTITIES_DIR.glob("*.json")):
+    for json_path in sorted(subdir.glob("*.json")):
         doc = json.loads(json_path.read_text(encoding="utf-8"))
-        eid = doc.get("entity_id")
-        if isinstance(eid, str):
-            mapping[eid] = (json_path, doc)
+        item_id = doc.get(id_field)
+        if isinstance(item_id, str):
+            mapping[item_id] = (json_path, doc)
     return mapping
+
+
+def _stage_validate_and_write(target_path: Path, updated_doc: dict[str, Any]) -> None:
+    """Validate candidate doc in a temp copy of data/ BEFORE touching real files on disk."""
+    raw_check = json.dumps(updated_doc).lower().replace("\\", "/")
+    if "inbox/" in raw_check:
+        raise HTTPException(status_code=422, detail="inbox/ references are forbidden in data/")
+
+    rel_to_data = target_path.resolve().relative_to(DATA_DIR.resolve())
+    with tempfile.TemporaryDirectory() as tmp_root:
+        staged_data = Path(tmp_root) / "data"
+        shutil.copytree(DATA_DIR, staged_data)
+        staged_target = staged_data / rel_to_data
+        staged_target.write_text(json.dumps(updated_doc, indent=2) + "\n", encoding="utf-8")
+
+        errors, _ = validate_data_dir(staged_data)
+        if errors:
+            raise HTTPException(
+                status_code=422,
+                detail={"message": "Schema/cross-file validation failed", "errors": errors},
+            )
+
+    tmp_path = target_path.with_suffix(".json.tmp")
+    tmp_path.write_text(json.dumps(updated_doc, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp_path, target_path)
 
 
 def _entity_with_urls(doc: dict[str, Any]) -> dict[str, Any]:
@@ -85,7 +118,6 @@ class EntityUpdateRequest(BaseModel):
     tags: list[str] | None = None
     notes: str | None = None
     states: dict[str, dict[str, Any]] | None = None
-    # Reject accidental forbidden overrides cleanly via extra check below
     master_material: str | None = None
     world_var: str | None = None
     mesh: str | None = None
@@ -102,8 +134,13 @@ class SyncUERequest(BaseModel):
     entity_id: str | None = None
 
 
+class ChaosValidateRequest(BaseModel):
+    runs: int = Field(default=200, ge=1, le=1000)
+    seed: int = Field(default=42)
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="Hallorama Director Entity Shelf", version="0.2.0")
+    app = FastAPI(title="Hallorama Director Studio", version="0.4.0")
 
     if STATIC_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -112,34 +149,33 @@ def create_app() -> FastAPI:
     def index() -> HTMLResponse:
         index_path = STATIC_DIR / "index.html"
         if not index_path.exists():
-            return HTMLResponse("<h1>Hallorama Entity Shelf</h1>")
+            return HTMLResponse("<h1>Hallorama Director Studio</h1>")
         return HTMLResponse(index_path.read_text(encoding="utf-8"))
 
+    # --- Entities ---
     @app.get("/api/entities")
     def list_entities() -> dict[str, Any]:
-        mapping = _load_entities_map()
+        mapping = _load_json_map(DATA_ENTITIES_DIR, "entity_id")
         errors, counts = validate_data_dir(DATA_DIR)
         items = [_entity_with_urls(doc) for _, doc in mapping.values()]
         return {"entities": items, "validation_ok": len(errors) == 0, "errors": errors, "counts": counts}
 
     @app.get("/api/entities/{entity_id}")
     def get_entity(entity_id: str) -> dict[str, Any]:
-        mapping = _load_entities_map()
+        mapping = _load_json_map(DATA_ENTITIES_DIR, "entity_id")
         if entity_id not in mapping:
             raise HTTPException(status_code=404, detail=f"Unknown entity_id: {entity_id}")
-        _, doc = mapping[entity_id]
-        return _entity_with_urls(doc)
+        return _entity_with_urls(mapping[entity_id][1])
 
     @app.put("/api/entities/{entity_id}")
     def update_entity(entity_id: str, payload: EntityUpdateRequest) -> dict[str, Any]:
-        mapping = _load_entities_map()
+        mapping = _load_json_map(DATA_ENTITIES_DIR, "entity_id")
         if entity_id not in mapping:
             raise HTTPException(status_code=404, detail=f"Unknown entity_id: {entity_id}")
 
         json_path, doc = mapping[entity_id]
         updated = json.loads(json.dumps(doc))
 
-        # Explicitly reject attempts to mutate immutable architectural laws via Entity Shelf UI
         if payload.master_material is not None and payload.master_material != "/Game/Materials/M_Hallorama_Shared":
             raise HTTPException(status_code=422, detail="master_material must remain '/Game/Materials/M_Hallorama_Shared'")
         if payload.mesh is not None and "inbox" in payload.mesh.lower():
@@ -162,35 +198,89 @@ def create_app() -> FastAPI:
                             status_code=422,
                             detail=f"Field '{k}' is not editable via Entity Shelf (allowed: {sorted(ALLOWED_STATE_FIELDS)})",
                         )
-                    if isinstance(v, str) and "inbox/" in v.lower().replace("\\", "/"):
-                        raise HTTPException(status_code=422, detail="inbox/ references are forbidden")
                     updated["states"][slot_name][k] = v
 
-        # Check no inbox/ leaks anywhere in the candidate JSON
-        raw_check = json.dumps(updated).lower().replace("\\", "/")
-        if "inbox/" in raw_check:
-            raise HTTPException(status_code=422, detail="inbox/ references are forbidden in data/entities/")
-
-        # Atomic validate-before-replace write
-        original_text = json_path.read_text(encoding="utf-8")
-        tmp_path = json_path.with_suffix(".json.tmp")
-        try:
-            tmp_path.write_text(json.dumps(updated, indent=2) + "\n", encoding="utf-8")
-            os.replace(tmp_path, json_path)
-            errors, _ = validate_data_dir(DATA_DIR)
-            if errors:
-                json_path.write_text(original_text, encoding="utf-8")
-                raise HTTPException(status_code=422, detail={"message": "Schema validation failed", "errors": errors})
-        except HTTPException:
-            raise
-        except Exception as exc:
-            json_path.write_text(original_text, encoding="utf-8")
-            if tmp_path.exists():
-                tmp_path.unlink(missing_ok=True)
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-
+        _stage_validate_and_write(json_path, updated)
         return {"ok": True, "entity": _entity_with_urls(updated)}
 
+    # --- Districts (read-only) ---
+    @app.get("/api/districts")
+    def list_districts() -> dict[str, Any]:
+        mapping = _load_json_map(DATA_DISTRICTS_DIR, "district_id")
+        return {"districts": [doc for _, doc in mapping.values()]}
+
+    # --- Missions ---
+    @app.get("/api/missions")
+    def list_missions() -> dict[str, Any]:
+        mapping = _load_json_map(DATA_MISSIONS_DIR, "mission_id")
+        return {"missions": [doc for _, doc in mapping.values()]}
+
+    @app.get("/api/missions/{mission_id}")
+    def get_mission(mission_id: str) -> dict[str, Any]:
+        mapping = _load_json_map(DATA_MISSIONS_DIR, "mission_id")
+        if mission_id not in mapping:
+            raise HTTPException(status_code=404, detail=f"Unknown mission_id: {mission_id}")
+        return mapping[mission_id][1]
+
+    @app.put("/api/missions/{mission_id}")
+    def update_mission(mission_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        mapping = _load_json_map(DATA_MISSIONS_DIR, "mission_id")
+        if mission_id not in mapping:
+            raise HTTPException(status_code=404, detail=f"Unknown mission_id: {mission_id}")
+        if payload.get("mission_id") != mission_id:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Mismatched mission_id: path='{mission_id}' body='{payload.get('mission_id')}'",
+            )
+        json_path, _ = mapping[mission_id]
+        _stage_validate_and_write(json_path, payload)
+        return {"ok": True, "mission": payload}
+
+    # --- Cutscenes ---
+    @app.get("/api/cutscenes")
+    def list_cutscenes() -> dict[str, Any]:
+        mapping = _load_json_map(DATA_CUTSCENES_DIR, "cutscene_id")
+        return {"cutscenes": [doc for _, doc in mapping.values()]}
+
+    @app.get("/api/cutscenes/{cutscene_id}")
+    def get_cutscene(cutscene_id: str) -> dict[str, Any]:
+        mapping = _load_json_map(DATA_CUTSCENES_DIR, "cutscene_id")
+        if cutscene_id not in mapping:
+            raise HTTPException(status_code=404, detail=f"Unknown cutscene_id: {cutscene_id}")
+        return mapping[cutscene_id][1]
+
+    @app.put("/api/cutscenes/{cutscene_id}")
+    def update_cutscene(cutscene_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        mapping = _load_json_map(DATA_CUTSCENES_DIR, "cutscene_id")
+        if cutscene_id not in mapping:
+            raise HTTPException(status_code=404, detail=f"Unknown cutscene_id: {cutscene_id}")
+        if payload.get("cutscene_id") != cutscene_id:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Mismatched cutscene_id: path='{cutscene_id}' body='{payload.get('cutscene_id')}'",
+            )
+        json_path, _ = mapping[cutscene_id]
+        _stage_validate_and_write(json_path, payload)
+        return {"ok": True, "cutscene": payload}
+
+    # --- Validate + Chaos Bot ---
+    @app.post("/api/validate-chaos")
+    def validate_and_chaos(req: ChaosValidateRequest | None = None) -> dict[str, Any]:
+        runs = req.runs if req else 200
+        seed = req.seed if req else 42
+        val_errors, counts = validate_data_dir(DATA_DIR)
+        chaos_ok, chaos_stats, chaos_errors = run_chaos_bot(DATA_DIR, runs=runs, seed=seed)
+        return {
+            "ok": (len(val_errors) == 0 and chaos_ok),
+            "validation_ok": len(val_errors) == 0,
+            "validation_errors": val_errors,
+            "counts": counts,
+            "chaos_ok": chaos_ok,
+            "chaos_stats": chaos_stats,
+            "chaos_errors": chaos_errors,
+        }
+
+    # --- Staging / Ingest / UE Sync ---
     @app.get("/api/inbox")
     def list_inbox() -> dict[str, Any]:
         if not INBOX_DIR.exists():
@@ -237,7 +327,7 @@ def create_app() -> FastAPI:
 
         script_arg = str(SYNC_SCRIPT_PATH)
         if req and req.entity_id:
-            mapping = _load_entities_map()
+            mapping = _load_json_map(DATA_ENTITIES_DIR, "entity_id")
             if req.entity_id not in mapping:
                 raise HTTPException(status_code=404, detail=f"Unknown entity_id: {req.entity_id}")
             script_arg = f"{SYNC_SCRIPT_PATH} --entity {req.entity_id}"
