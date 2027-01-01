@@ -21,9 +21,12 @@ import unreal
 MASTER_MAT_PATH = "/Game/Materials/M_Hallorama_Shared"
 REQUIRED_ENTITIES = {
     "D01.PowerCore.01",
+    "D01.Watchtower.02",
     "D01.SkyCatwalkStraight.01",
     "D01.SkyCatwalkCorner.01",
     "D01.SkyCatwalkRamp.01",
+    "D12.SkyGate.01",
+    "D12.AriaRescue",
 }
 
 
@@ -83,7 +86,7 @@ def _force_retro_texture(tex):
     return ("NEAREST" in filt), ("NO_MIPMAPS" in mip), filt, mip
 
 
-def _sync_single_entity(entity_doc, repo_root, master_mat, is_required):
+def _sync_single_entity(entity_doc, repo_root, master_mat, is_required, force_reimport=False):
     entity_id = entity_doc["entity_id"]
     safe_folder = entity_id.replace(".", "_")
     slug = safe_folder.lower()
@@ -108,6 +111,67 @@ def _sync_single_entity(entity_doc, repo_root, master_mat, is_required):
             "status": "skipped_missing_source",
             "missing_sources": missing_sources,
         }
+
+    # Respect Git LFS lockable read-only assets: if all expected UE assets already exist
+    # and we are not forcing a reimport, verify them in-place without attempting to overwrite.
+    if not force_reimport:
+        all_present = True
+        for slot_name in ("Intact_0", "Taken_1", "Broken_2"):
+            tag = slot_name.lower()
+            sm_path = f"{dest_dir}/SM_{slug}_{tag}"
+            mi_path = f"{dest_dir}/MI_{slug}_{tag}"
+            tex_path = f"{dest_dir}/T_{slug}_{tag}"
+            if not (
+                unreal.EditorAssetLibrary.does_asset_exist(sm_path)
+                and unreal.EditorAssetLibrary.does_asset_exist(mi_path)
+                and unreal.EditorAssetLibrary.does_asset_exist(tex_path)
+            ):
+                all_present = False
+                break
+        if all_present:
+            verified_states = {}
+            for slot_name in ("Intact_0", "Taken_1", "Broken_2"):
+                slot = states[slot_name]
+                tag = slot_name.lower()
+                sm = unreal.EditorAssetLibrary.load_asset(f"{dest_dir}/SM_{slug}_{tag}")
+                albedo_tex = unreal.EditorAssetLibrary.load_asset(f"{dest_dir}/T_{slug}_{tag}")
+                assigned_mat = sm.get_material(0) if sm else None
+                parent_obj = assigned_mat.get_editor_property("parent") if assigned_mat else None
+                parent_path = parent_obj.get_path_name().split(".")[0] if parent_obj else ""
+                if parent_path != MASTER_MAT_PATH:
+                    raise RuntimeError(f"Verified SM_{slug}_{tag} slot 0 MI parent mismatch: '{parent_path}'")
+                filt_str = str(albedo_tex.get_editor_property("filter"))
+                mip_str = str(albedo_tex.get_editor_property("mip_gen_settings"))
+                if not ("NEAREST" in filt_str and "NO_MIPMAPS" in mip_str):
+                    raise RuntimeError(f"Verified T_{slug}_{tag} failed retro check: {filt_str} / {mip_str}")
+                em_info = None
+                em_path = f"{dest_dir}/T_{slug}_{tag}_emissive"
+                if unreal.EditorAssetLibrary.does_asset_exist(em_path):
+                    em_tex = unreal.EditorAssetLibrary.load_asset(em_path)
+                    if em_tex:
+                        em_info = {
+                            "asset": em_tex.get_path_name(),
+                            "filter": str(em_tex.get_editor_property("filter")),
+                            "mip_gen_settings": str(em_tex.get_editor_property("mip_gen_settings")),
+                        }
+                verified_states[slot_name] = {
+                    "static_mesh": sm.get_path_name(),
+                    "material_instance": assigned_mat.get_path_name(),
+                    "master_material_parent": parent_path,
+                    "albedo_texture": {
+                        "asset": albedo_tex.get_path_name(),
+                        "filter": filt_str,
+                        "mip_gen_settings": mip_str,
+                    },
+                    "emissive_texture": em_info,
+                }
+            return {
+                "entity_id": entity_id,
+                "ue_asset_path": dest_dir,
+                "status": "synced",
+                "mode": "verified_existing_lfs_safe",
+                "states": verified_states,
+            }
 
     _ensure_dir(dest_dir)
     mel = unreal.MaterialEditingLibrary
@@ -217,6 +281,7 @@ def _sync_single_entity(entity_doc, repo_root, master_mat, is_required):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--entity", default=None, help="Optional single entity_id to sync (fails hard if missing).")
+    parser.add_argument("--force", action="store_true", help="Force reimport even if assets already exist.")
     args, _ = parser.parse_known_args()
 
     repo_root = _repo_root()
@@ -240,7 +305,7 @@ def main():
             continue
         matched_target = True
         is_req = (eid == args.entity) or (eid in REQUIRED_ENTITIES)
-        results.append(_sync_single_entity(doc, repo_root, master_mat, is_req))
+        results.append(_sync_single_entity(doc, repo_root, master_mat, is_req, force_reimport=args.force))
 
     if args.entity and not matched_target:
         raise RuntimeError(f"Requested --entity '{args.entity}' not found in data/entities/")

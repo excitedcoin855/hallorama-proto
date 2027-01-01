@@ -7,6 +7,7 @@
   "world_var": "LA",
   "category": "gate",
   "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_asset_path": "/Game/Entities/D12_SkyGate_01",
   "states": {
     "Intact_0": {
       "state_value": 0,
@@ -14,7 +15,11 @@
       "mesh": "assets/meshes/d12_skygate_01_shut.glb",
       "texture": "assets/textures/d12_skygate_01_shut.png",
       "visible": true,
-      "collision": true
+      "collision": true,
+      "material_params": {
+        "RoughnessValue": 0.82,
+        "EmissiveStrength": 0.2
+      }
     },
     "Taken_1": {
       "state_value": 1,
@@ -22,7 +27,11 @@
       "mesh": "assets/meshes/d12_skygate_01_open.glb",
       "texture": "assets/textures/d12_skygate_01_open.png",
       "visible": true,
-      "collision": false
+      "collision": false,
+      "material_params": {
+        "RoughnessValue": 0.85,
+        "EmissiveStrength": 0.0
+      }
     },
     "Broken_2": {
       "state_value": 2,
@@ -30,7 +39,11 @@
       "mesh": "assets/meshes/d12_skygate_01_sealed.glb",
       "texture": "assets/textures/d12_skygate_01_sealed.png",
       "visible": true,
-      "collision": true
+      "collision": true,
+      "material_params": {
+        "RoughnessValue": 0.94,
+        "EmissiveStrength": 0.4
+      }
     }
   }
 }

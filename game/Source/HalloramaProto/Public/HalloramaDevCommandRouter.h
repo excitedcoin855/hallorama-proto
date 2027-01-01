@@ -6,6 +6,7 @@ class UHalloramaWorldStateSubsystem;
 class UHalloramaSaveSubsystem;
 class UHalloramaFogControllerComponent;
 class UHalloramaSkyWarpSubsystem;
+class UHalloramaDeadlineSubsystem;
 class FHalloramaTraceLogger;
 
 /**
@@ -17,6 +18,11 @@ class FHalloramaTraceLogger;
  *   fog <calm_mist|storm_amber|echo_corrupt|auto>
  *   district <D01..D12>
  *   warp <D01..D12>
+ *   starttimer <deadline_id>
+ *   advancetimer <deadline_id> <sec>
+ *   difficulty <normal|relaxed|nofail>
+ *   cutscene <on|off>
+ *   rescue
  *   quicksave
  *   quickload <0..4>
  *   anchor <anchor_id> [label]
@@ -34,6 +40,7 @@ public:
 		UHalloramaFogControllerComponent* FogController,
 		FString& OutMessage,
 		TSharedPtr<FHalloramaTraceLogger> TraceLogger = nullptr,
-		UHalloramaSkyWarpSubsystem* SkyWarp = nullptr
+		UHalloramaSkyWarpSubsystem* SkyWarp = nullptr,
+		UHalloramaDeadlineSubsystem* Deadlines = nullptr
 	);
 };

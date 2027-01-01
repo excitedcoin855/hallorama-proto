@@ -262,6 +262,138 @@ def ingest_default_phase2_batch(
     return report
 
 
+def ingest_phase3_batch(
+    blender_exe: str | None = None,
+    texture_size: int = DEFAULT_TEXTURE_SIZE,
+) -> dict[str, Any]:
+    """Ingest the 3 remaining D01/D12 vertical-slice entities from inbox/."""
+    report: dict[str, Any] = {"meshes": [], "textures": [], "entities": []}
+
+    specs = [
+        (
+            "D01.Watchtower.02", "d01_watchtower_02.json", "D01 Watchtower 02", "D01", "AC",
+            "structure", 6.5, CATEGORY_TRI_BUDGETS["structure"],
+            [
+                ("Intact_0", 0, "Intact", "raw_d01_watchtower_02_intact.glb", "d01_watchtower_02_intact.glb",
+                 "raw_d01_watchtower_02_intact.png", "d01_watchtower_02_intact.png", None, None,
+                 {"RoughnessValue": 0.85, "EmissiveStrength": 0.0}, None, True),
+                ("Taken_1", 1, "Sabotaged", "raw_d01_watchtower_02_sabotaged.glb", "d01_watchtower_02_sabotaged.glb",
+                 "raw_d01_watchtower_02_sabotaged.png", "d01_watchtower_02_sabotaged.png", None, None,
+                 {"RoughnessValue": 0.92, "EmissiveStrength": 0.0}, "smoke_plume", True),
+                ("Broken_2", 2, "Rewired", "raw_d01_watchtower_02_rewired.glb", "d01_watchtower_02_rewired.glb",
+                 "raw_d01_watchtower_02_rewired.png", "d01_watchtower_02_rewired.png",
+                 "raw_d01_watchtower_02_rewired_emissive.png", "d01_watchtower_02_rewired_emissive.png",
+                 {"EmissiveStrength": 1.8}, None, True),
+            ],
+        ),
+        (
+            "D12.SkyGate.01", "d12_skygate_01.json", "D12 Sky Gate", "D12", "LA",
+            "gate", 5.5, CATEGORY_TRI_BUDGETS["gate"],
+            [
+                ("Intact_0", 0, "Powered_Shut", "raw_d12_skygate_01_shut.glb", "d12_skygate_01_shut.glb",
+                 "raw_d12_skygate_01_shut.png", "d12_skygate_01_shut.png", None, None,
+                 {"RoughnessValue": 0.82, "EmissiveStrength": 0.2}, None, True),
+                ("Taken_1", 1, "Forced_Open", "raw_d12_skygate_01_open.glb", "d12_skygate_01_open.glb",
+                 "raw_d12_skygate_01_open.png", "d12_skygate_01_open.png", None, None,
+                 {"RoughnessValue": 0.85, "EmissiveStrength": 0.0}, None, False),
+                ("Broken_2", 2, "Sealed_Forever", "raw_d12_skygate_01_sealed.glb", "d12_skygate_01_sealed.glb",
+                 "raw_d12_skygate_01_sealed.png", "d12_skygate_01_sealed.png", None, None,
+                 {"RoughnessValue": 0.94, "EmissiveStrength": 0.4}, None, True),
+            ],
+        ),
+        (
+            "D12.AriaRescue", "d12_aria_rescue.json", "Aria (D12 Rescue)", "D12", "SV",
+            "npc", 1.8, CATEGORY_TRI_BUDGETS["npc"],
+            [
+                ("Intact_0", 0, "Pending", "raw_d12_aria_pending.glb", "d12_aria_pending.glb",
+                 "raw_d12_aria_pending.png", "d12_aria_pending.png", None, None,
+                 {"RoughnessValue": 0.78, "EmissiveStrength": 0.0}, None, True),
+                ("Taken_1", 1, "Saved_In_Time", "raw_d12_aria_saved.glb", "d12_aria_saved.glb",
+                 "raw_d12_aria_saved.png", "d12_aria_saved.png", None, None,
+                 {"RoughnessValue": 0.75, "EmissiveStrength": 0.2}, None, True),
+                ("Broken_2", 2, "Lost_Expired", "raw_d12_aria_fallen_beacon.glb", "d12_aria_fallen_beacon.glb",
+                 "raw_d12_aria_fallen_beacon.png", "d12_aria_fallen_beacon.png",
+                 "raw_d12_aria_fallen_beacon_emissive.png", "d12_aria_fallen_beacon_emissive.png",
+                 {"EmissiveStrength": 2.2}, "fallen_beacon_pulse", False),
+            ],
+        ),
+    ]
+
+    for entity_id, filename, display_name, district_id, world_var, category, max_dim, tri_budget, state_list in specs:
+        state_objs: dict[str, Any] = {}
+        for (
+            slot_name, state_val, label, raw_glb, out_glb, raw_png, out_png,
+            raw_em, out_em, mat_params, vfx_cue, collision
+        ) in state_list:
+            mesh_stats = run_blender_normalize(
+                INBOX_DIR / raw_glb,
+                ASSETS_MESHES_DIR / out_glb,
+                target_max_dim=max_dim,
+                tri_budget=tri_budget,
+                blender_exe=blender_exe,
+            )
+            report["meshes"].append(mesh_stats)
+
+            tex_stats = crunch_texture(
+                INBOX_DIR / raw_png,
+                ASSETS_TEXTURES_DIR / out_png,
+                size=texture_size,
+                dither_strength=DEFAULT_DITHER_STRENGTH,
+            )
+            report["textures"].append(tex_stats)
+
+            textures_list = [f"assets/textures/{out_png}"]
+            if raw_em and out_em and (INBOX_DIR / raw_em).exists():
+                em_stats = crunch_texture(
+                    INBOX_DIR / raw_em,
+                    ASSETS_TEXTURES_DIR / out_em,
+                    size=128,
+                    dither_strength=0.04,
+                )
+                report["textures"].append(em_stats)
+                textures_list.append(f"assets/textures/{out_em}")
+
+            slot_obj: dict[str, Any] = {
+                "state_value": state_val,
+                "label": label,
+                "mesh": f"assets/meshes/{out_glb}",
+                "texture": f"assets/textures/{out_png}",
+                "visible": True,
+                "collision": collision,
+                "material_params": mat_params,
+            }
+            if len(textures_list) > 1:
+                slot_obj["textures"] = textures_list
+            if vfx_cue:
+                slot_obj["vfx_cue"] = vfx_cue
+            state_objs[slot_name] = slot_obj
+
+        entity_doc = {
+            "schema_type": "entity",
+            "schema_version": "1.0.0",
+            "entity_id": entity_id,
+            "display_name": display_name,
+            "district_id": district_id,
+            "world_var": world_var,
+            "category": category,
+            "master_material": MASTER_MATERIAL_CONST,
+            "ue_asset_path": f"/Game/Entities/{safe_ue_entity_folder(entity_id)}",
+            "states": state_objs,
+        }
+        _atomic_write_json(DATA_ENTITIES_DIR / filename, entity_doc)
+        report["entities"].append(entity_id)
+
+    errors, counts = validate_data_dir(DATA_DIR)
+    if errors:
+        raise RuntimeError("Post-ingest validation failed:\n" + "\n".join(errors))
+    report["validation"] = {"ok": True, "counts": counts}
+
+    logs_dir = REPO_ROOT / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    _atomic_write_json(logs_dir / "ingest_report_phase3.json", report)
+    return report
+
+
 def ingest_single_inbox_drop(
     filename: str,
     target_max_dim: float = 2.4,

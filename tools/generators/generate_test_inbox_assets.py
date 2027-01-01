@@ -96,6 +96,21 @@ def generate_inbox_assets(
     _make_panel_texture(out_dir / "raw_sky_catwalk_corner.png", (68, 78, 86), (224, 178, 62), stripes=True)
     _make_panel_texture(out_dir / "raw_sky_catwalk_ramp.png", (74, 82, 92), (224, 178, 62), stripes=True)
 
+    # Phase 3 vertical-slice entities (D01.Watchtower.02, D12.SkyGate.01, D12.AriaRescue)
+    _make_panel_texture(out_dir / "raw_d01_watchtower_02_intact.png", (64, 72, 82), (168, 192, 212))
+    _make_panel_texture(out_dir / "raw_d01_watchtower_02_sabotaged.png", (58, 44, 42), (195, 92, 42), stripes=True)
+    _make_panel_texture(out_dir / "raw_d01_watchtower_02_rewired.png", (42, 76, 86), (82, 240, 195))
+    _make_emissive_texture(out_dir / "raw_d01_watchtower_02_rewired_emissive.png", (62, 245, 190))
+
+    _make_panel_texture(out_dir / "raw_d12_skygate_01_shut.png", (52, 58, 72), (148, 168, 210))
+    _make_panel_texture(out_dir / "raw_d12_skygate_01_open.png", (46, 72, 68), (92, 224, 185))
+    _make_panel_texture(out_dir / "raw_d12_skygate_01_sealed.png", (64, 38, 44), (224, 78, 82), stripes=True)
+
+    _make_panel_texture(out_dir / "raw_d12_aria_pending.png", (70, 96, 128), (220, 232, 250))
+    _make_panel_texture(out_dir / "raw_d12_aria_saved.png", (58, 124, 108), (160, 250, 210))
+    _make_panel_texture(out_dir / "raw_d12_aria_fallen_beacon.png", (68, 52, 34), (245, 164, 48), stripes=True)
+    _make_emissive_texture(out_dir / "raw_d12_aria_fallen_beacon_emissive.png", (255, 168, 42))
+
     return sorted(p for p in out_dir.iterdir() if p.is_file())
 
 
