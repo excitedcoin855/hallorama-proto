@@ -1,0 +1,19 @@
+﻿name: Hallorama Proto PR Check
+on: [pull_request]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+      - name: Verify LFS pointers
+        run: git lfs fsck --pointers
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Schema & Validator Tests
+        run: |
+          pip install pytest jsonschema
+          pytest tools/validators/

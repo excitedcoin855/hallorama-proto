@@ -1,0 +1,23 @@
+﻿# Raw generative AI staging (stays local)
+inbox/
+
+# Unreal Engine local/generated caches
+game/Binaries/
+game/Build/
+game/DerivedDataCache/
+game/Intermediate/
+game/Saved/
+game/.vs/
+game/.vscode/
+game/.idea/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+
+# Tooling & runtime logs
+__pycache__/
+.venv/
+node_modules/
+logs/
