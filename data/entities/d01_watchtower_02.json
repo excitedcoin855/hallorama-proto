@@ -7,6 +7,7 @@
   "world_var": "AC",
   "category": "structure",
   "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_asset_path": "/Game/Entities/D01_Watchtower_02",
   "states": {
     "Intact_0": {
       "state_value": 0,
@@ -14,7 +15,11 @@
       "mesh": "assets/meshes/d01_watchtower_02_intact.glb",
       "texture": "assets/textures/d01_watchtower_02_intact.png",
       "visible": true,
-      "collision": true
+      "collision": true,
+      "material_params": {
+        "RoughnessValue": 0.85,
+        "EmissiveStrength": 0.0
+      }
     },
     "Taken_1": {
       "state_value": 1,
@@ -23,6 +28,10 @@
       "texture": "assets/textures/d01_watchtower_02_sabotaged.png",
       "visible": true,
       "collision": true,
+      "material_params": {
+        "RoughnessValue": 0.92,
+        "EmissiveStrength": 0.0
+      },
       "vfx_cue": "smoke_plume"
     },
     "Broken_2": {
@@ -34,7 +43,11 @@
       "collision": true,
       "material_params": {
         "EmissiveStrength": 1.8
-      }
+      },
+      "textures": [
+        "assets/textures/d01_watchtower_02_rewired.png",
+        "assets/textures/d01_watchtower_02_rewired_emissive.png"
+      ]
     }
   }
 }

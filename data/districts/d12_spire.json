@@ -5,9 +5,13 @@
   "display_name": "SkyGate Spire",
   "biome_tag": "high_altitude_fog",
   "master_material": "/Game/Materials/M_Hallorama_Shared",
-  "ue_map_path": "/Game/Hallorama/Maps/L_D12_Spire",
+  "ue_map_path": "/Game/Maps/L_D12_Spire",
   "fog_mood": "storm_amber",
   "fog_overrides": [
+    {
+      "condition": { "var": "AB", "op": "==", "value": 2 },
+      "fog_mood": "echo_corrupt"
+    },
     {
       "condition": { "var": "LA", "op": "==", "value": 2 },
       "fog_mood": "echo_corrupt"

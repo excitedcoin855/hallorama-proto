@@ -3,6 +3,7 @@
 #include "HalloramaSaveSubsystem.h"
 #include "HalloramaFogControllerComponent.h"
 #include "HalloramaSkyWarpSubsystem.h"
+#include "HalloramaDeadlineSubsystem.h"
 #include "HalloramaTraceLogger.h"
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
@@ -32,7 +33,8 @@ bool FHalloramaDevCommandRouter::Execute(
 	UHalloramaFogControllerComponent* FogController,
 	FString& OutMessage,
 	TSharedPtr<FHalloramaTraceLogger> TraceLogger,
-	UHalloramaSkyWarpSubsystem* SkyWarp
+	UHalloramaSkyWarpSubsystem* SkyWarp,
+	UHalloramaDeadlineSubsystem* Deadlines
 )
 {
 	const FString Trimmed = CommandLine.TrimStartAndEnd();
@@ -207,6 +209,99 @@ bool FHalloramaDevCommandRouter::Execute(
 			: FString::Printf(TEXT("warp to %s rejected (busy or unknown district)"), *TargetDistrict);
 		LogDevCmd(TraceLogger, Trimmed, bStarted, OutMessage);
 		return bStarted;
+	}
+
+	if (Verb == TEXT("starttimer") || Verb == TEXT("advancetimer") || Verb == TEXT("difficulty") || Verb == TEXT("cutscene") || Verb == TEXT("rescue"))
+	{
+		if (!Deadlines && SaveSubsystem)
+		{
+			if (UGameInstance* GI = SaveSubsystem->GetGameInstance())
+			{
+				Deadlines = GI->GetSubsystem<UHalloramaDeadlineSubsystem>();
+			}
+		}
+
+		if (Verb == TEXT("starttimer"))
+		{
+			if (!Deadlines || Tokens.Num() < 2)
+			{
+				OutMessage = TEXT("Usage: starttimer <deadline_id>");
+				LogDevCmd(TraceLogger, Trimmed, false, OutMessage);
+				return false;
+			}
+			FString Err;
+			const bool bOk = Deadlines->StartDeadline(Tokens[1], Err);
+			OutMessage = bOk ? FString::Printf(TEXT("started %s (rem=%.2fs)"), *Tokens[1], Deadlines->GetRemainingSec(Tokens[1])) : Err;
+			LogDevCmd(TraceLogger, Trimmed, bOk, OutMessage);
+			return bOk;
+		}
+		if (Verb == TEXT("advancetimer"))
+		{
+			if (!Deadlines || Tokens.Num() < 3)
+			{
+				OutMessage = TEXT("Usage: advancetimer <deadline_id> <sec>");
+				LogDevCmd(TraceLogger, Trimmed, false, OutMessage);
+				return false;
+			}
+			FString Err;
+			const double Sec = FCString::Atod(*Tokens[2]);
+			const bool bOk = Deadlines->AdvanceTimer(Tokens[1], Sec, Err);
+			OutMessage = bOk ? FString::Printf(TEXT("advanced %s by %.2fs (active=%s, rem=%.2fs)"),
+				*Tokens[1], Sec, Deadlines->IsDeadlineActive(Tokens[1]) ? TEXT("true") : TEXT("false"), Deadlines->GetRemainingSec(Tokens[1])) : Err;
+			LogDevCmd(TraceLogger, Trimmed, bOk, OutMessage);
+			return bOk;
+		}
+		if (Verb == TEXT("difficulty"))
+		{
+			if (!Deadlines || Tokens.Num() < 2)
+			{
+				OutMessage = TEXT("Usage: difficulty <normal|relaxed|nofail>");
+				LogDevCmd(TraceLogger, Trimmed, false, OutMessage);
+				return false;
+			}
+			const FString M = Tokens[1].ToLower();
+			if (M == TEXT("normal")) Deadlines->SetDifficultyMode(EHalloramaDifficultyMode::Normal);
+			else if (M == TEXT("relaxed")) Deadlines->SetDifficultyMode(EHalloramaDifficultyMode::Relaxed);
+			else if (M == TEXT("nofail")) Deadlines->SetDifficultyMode(EHalloramaDifficultyMode::NoFail);
+			else
+			{
+				OutMessage = FString::Printf(TEXT("Unknown difficulty '%s'"), *M);
+				LogDevCmd(TraceLogger, Trimmed, false, OutMessage);
+				return false;
+			}
+			OutMessage = FString::Printf(TEXT("difficulty=%s (drain=%.3f)"), *M, Deadlines->GetDrainRate());
+			LogDevCmd(TraceLogger, Trimmed, true, OutMessage);
+			return true;
+		}
+		if (Verb == TEXT("cutscene"))
+		{
+			if (!Deadlines || Tokens.Num() < 2)
+			{
+				OutMessage = TEXT("Usage: cutscene <on|off>");
+				LogDevCmd(TraceLogger, Trimmed, false, OutMessage);
+				return false;
+			}
+			const FString Arg = Tokens[1].ToLower();
+			const bool bOn = (Arg == TEXT("on") || Arg == TEXT("true") || Arg == TEXT("1"));
+			Deadlines->SetInCutscene(bOn);
+			OutMessage = FString::Printf(TEXT("cutscene=%s"), bOn ? TEXT("on") : TEXT("off"));
+			LogDevCmd(TraceLogger, Trimmed, true, OutMessage);
+			return true;
+		}
+		if (Verb == TEXT("rescue"))
+		{
+			if (!WorldState)
+			{
+				OutMessage = TEXT("WorldStateSubsystem unavailable");
+				LogDevCmd(TraceLogger, Trimmed, false, OutMessage);
+				return false;
+			}
+			const EHalloramaSetResult Res = WorldState->SetVar(TEXT("SV"), 1, TEXT("aria_rescued_in_time"));
+			const bool bOk = (Res == EHalloramaSetResult::Ok || Res == EHalloramaSetResult::NoChange);
+			OutMessage = FString::Printf(TEXT("rescue -> SV=%u (%s)"), WorldState->GetVar(TEXT("SV")), *HalloramaStringUtil::SetResultToString(Res));
+			LogDevCmd(TraceLogger, Trimmed, bOk, OutMessage);
+			return bOk;
+		}
 	}
 
 	if (Verb == TEXT("quicksave"))

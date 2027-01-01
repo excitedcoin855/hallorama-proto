@@ -2,6 +2,7 @@
 #include "HalloramaWorldStateSubsystem.h"
 #include "HalloramaSaveSubsystem.h"
 #include "HalloramaFogControllerComponent.h"
+#include "HalloramaDeadlineSubsystem.h"
 #include "HalloramaDevBarSubsystem.h"
 #include "HalloramaTraceLogger.h"
 #include "Dom/JsonObject.h"
@@ -28,13 +29,28 @@ void UHalloramaSkyWarpSubsystem::SetDependenciesForTest(
 	UHalloramaWorldStateSubsystem* InWS,
 	UHalloramaSaveSubsystem* InSS,
 	UHalloramaFogControllerComponent* InFC,
-	TSharedPtr<FHalloramaTraceLogger> InLogger
+	TSharedPtr<FHalloramaTraceLogger> InLogger,
+	UHalloramaDeadlineSubsystem* InDL
 )
 {
 	WorldStateOverride = InWS;
 	SaveSubsystemOverride = InSS;
 	FogControllerOverride = InFC;
+	DeadlineOverride = InDL;
 	TraceLogger = InLogger.IsValid() ? InLogger : FHalloramaTraceLogger::GetDefault();
+}
+
+UHalloramaDeadlineSubsystem* UHalloramaSkyWarpSubsystem::ResolveDeadlineSubsystem() const
+{
+	if (UHalloramaDeadlineSubsystem* Override = DeadlineOverride.Get())
+	{
+		return Override;
+	}
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		return GI->GetSubsystem<UHalloramaDeadlineSubsystem>();
+	}
+	return nullptr;
 }
 
 UHalloramaSaveSubsystem* UHalloramaSkyWarpSubsystem::ResolveSaveSubsystem() const
@@ -127,7 +143,11 @@ void UHalloramaSkyWarpSubsystem::AdvanceToTransition()
 	CurrentPhase = EHalloramaWarpPhase::Transitioning;
 	OnWarpCurtainChanged.Broadcast(1.0f, CurrentPhase);
 
-	// Preserve WorldState completely — only update active district & fog subscription context.
+	// Preserve WorldState completely — update active district, fog subscription, and T_m warp elapsed.
+	if (UHalloramaDeadlineSubsystem* DL = ResolveDeadlineSubsystem())
+	{
+		DL->NotifyTeleportWarpElapsed(ActiveDurationSec);
+	}
 	if (UHalloramaFogControllerComponent* FC = ResolveFogController())
 	{
 		FString Err;

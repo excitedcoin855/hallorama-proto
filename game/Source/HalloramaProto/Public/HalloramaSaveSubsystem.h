@@ -8,6 +8,7 @@
 class UHalloramaWorldStateSubsystem;
 class UHalloramaFogControllerComponent;
 class UHalloramaSkyWarpSubsystem;
+class UHalloramaDeadlineSubsystem;
 class FHalloramaTraceLogger;
 
 /**
@@ -43,6 +44,7 @@ public:
 	void SetWorldStateOverride(UHalloramaWorldStateSubsystem* InWorldState);
 	void SetFogController(UHalloramaFogControllerComponent* InFogController);
 	void SetSkyWarpSubsystem(UHalloramaSkyWarpSubsystem* InSkyWarp);
+	void SetDeadlineSubsystem(UHalloramaDeadlineSubsystem* InDeadline);
 	void SetTraceLogger(TSharedPtr<FHalloramaTraceLogger> InLogger);
 
 	void SetCurrentDistrictId(const FString& DistrictId);
@@ -90,6 +92,7 @@ public:
 
 private:
 	UHalloramaWorldStateSubsystem* ResolveWorldState() const;
+	UHalloramaDeadlineSubsystem* ResolveDeadlineSubsystem() const;
 	bool WriteSaveAtomically(
 		const FString& TargetPath,
 		const FHalloramaSaveMetadata& Meta,
@@ -114,5 +117,6 @@ private:
 	TWeakObjectPtr<UHalloramaWorldStateSubsystem> WorldStateOverride;
 	TWeakObjectPtr<UHalloramaFogControllerComponent> FogControllerPtr;
 	TWeakObjectPtr<UHalloramaSkyWarpSubsystem> SkyWarpPtr;
+	TWeakObjectPtr<UHalloramaDeadlineSubsystem> DeadlinePtr;
 	TSharedPtr<FHalloramaTraceLogger> TraceLogger;
 };

@@ -196,6 +196,152 @@ def _gen_catwalk_ramp(out_path):
     _export_glb(out_path)
 
 
+def _gen_watchtower_intact(out_path):
+    _clear_scene()
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=1.2, depth=6.2, location=(0.4, -0.3, 3.5))
+    shaft = bpy.context.active_object
+    _subdiv_for_raw_density(shaft, 2)
+    bpy.ops.mesh.primitive_cube_add(size=2.2, location=(0.4, -0.3, 6.8))
+    cab = bpy.context.active_object
+    bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=1.3, depth=0.8, location=(1.4, -0.3, 7.2), rotation=(0.0, math.radians(70.0), 0.0))
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.context.view_layer.objects.active = shaft
+    bpy.ops.object.join()
+    _add_uv_if_missing(shaft)
+    _export_glb(out_path)
+
+
+def _gen_watchtower_sabotaged(out_path):
+    _clear_scene()
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=1.2, depth=5.4, location=(-0.5, 0.2, 2.8), rotation=(0.12, -0.14, 0.2))
+    shaft = bpy.context.active_object
+    _subdiv_for_raw_density(shaft, 2)
+    bpy.ops.mesh.primitive_cube_add(size=2.0, location=(-1.0, 0.4, 5.6), rotation=(0.25, -0.3, 0.4))
+    bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=1.2, depth=0.7, location=(0.8, -0.8, 0.6), rotation=(1.1, 0.4, 0.3))
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.context.view_layer.objects.active = shaft
+    bpy.ops.object.join()
+    _add_uv_if_missing(shaft)
+    _export_glb(out_path)
+
+
+def _gen_watchtower_rewired(out_path):
+    _clear_scene()
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=1.2, depth=6.2, location=(0.0, 0.0, 3.1))
+    shaft = bpy.context.active_object
+    _subdiv_for_raw_density(shaft, 2)
+    bpy.ops.mesh.primitive_cube_add(size=2.2, location=(0.0, 0.0, 6.4))
+    for x_off in (-1.0, 1.0):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.14, depth=3.2, location=(x_off, 0.0, 8.6))
+    bpy.ops.mesh.primitive_torus_add(major_segments=24, minor_segments=8, major_radius=1.8, minor_radius=0.15, location=(0.0, 0.0, 7.6))
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.context.view_layer.objects.active = shaft
+    bpy.ops.object.join()
+    _add_uv_if_missing(shaft)
+    _export_glb(out_path)
+
+
+def _gen_skygate_shut(out_path):
+    _clear_scene()
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 2.5))
+    frame = bpy.context.active_object
+    frame.scale = (5.4, 1.2, 5.0)
+    bpy.ops.object.transform_apply(scale=True)
+    _subdiv_for_raw_density(frame, 2)
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 2.4))
+    door = bpy.context.active_object
+    door.scale = (3.8, 0.5, 4.2)
+    bpy.ops.object.transform_apply(scale=True)
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.context.view_layer.objects.active = frame
+    bpy.ops.object.join()
+    _add_uv_if_missing(frame)
+    _export_glb(out_path)
+
+
+def _gen_skygate_open(out_path):
+    _clear_scene()
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(-2.3, 0.0, 2.5))
+    left_p = bpy.context.active_object
+    left_p.scale = (1.0, 1.2, 5.0)
+    bpy.ops.object.transform_apply(scale=True)
+    _subdiv_for_raw_density(left_p, 2)
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(2.3, 0.0, 2.5))
+    right_p = bpy.context.active_object
+    right_p.scale = (1.0, 1.2, 5.0)
+    bpy.ops.object.transform_apply(scale=True)
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 4.7))
+    lintel = bpy.context.active_object
+    lintel.scale = (5.6, 1.3, 0.8)
+    bpy.ops.object.transform_apply(scale=True)
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.context.view_layer.objects.active = left_p
+    bpy.ops.object.join()
+    _add_uv_if_missing(left_p)
+    _export_glb(out_path)
+
+
+def _gen_skygate_sealed(out_path):
+    _clear_scene()
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 2.5))
+    slab = bpy.context.active_object
+    slab.scale = (5.5, 1.5, 5.0)
+    bpy.ops.object.transform_apply(scale=True)
+    _subdiv_for_raw_density(slab, 2)
+    for angle_deg in (32.0, -32.0):
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.78, 2.5), rotation=(0.0, math.radians(angle_deg), 0.0))
+        bar = bpy.context.active_object
+        bar.scale = (5.2, 0.35, 0.48)
+        bpy.ops.object.transform_apply(scale=True, rotation=True)
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.context.view_layer.objects.active = slab
+    bpy.ops.object.join()
+    _add_uv_if_missing(slab)
+    _export_glb(out_path)
+
+
+def _gen_aria_pending(out_path):
+    _clear_scene()
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.45, depth=1.1, location=(0.0, 0.0, 0.65))
+    torso = bpy.context.active_object
+    _subdiv_for_raw_density(torso, 2)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=12, radius=0.28, location=(0.0, 0.0, 1.52))
+    bpy.ops.mesh.primitive_torus_add(major_segments=20, minor_segments=8, major_radius=0.65, minor_radius=0.06, location=(0.0, 0.0, 0.08))
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.context.view_layer.objects.active = torso
+    bpy.ops.object.join()
+    _add_uv_if_missing(torso)
+    _export_glb(out_path)
+
+
+def _gen_aria_saved(out_path):
+    _clear_scene()
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.42, depth=1.2, location=(0.0, 0.0, 0.7))
+    torso = bpy.context.active_object
+    _subdiv_for_raw_density(torso, 2)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=12, radius=0.27, location=(0.0, 0.0, 1.56))
+    bpy.ops.mesh.primitive_cube_add(size=0.35, location=(0.45, 0.0, 0.95))
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.context.view_layer.objects.active = torso
+    bpy.ops.object.join()
+    _add_uv_if_missing(torso)
+    _export_glb(out_path)
+
+
+def _gen_aria_fallen_beacon(out_path):
+    _clear_scene()
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.32, depth=0.9, location=(0.0, 0.0, 0.35), rotation=(0.9, 0.25, 0.4))
+    beacon = bpy.context.active_object
+    _subdiv_for_raw_density(beacon, 2)
+    bpy.ops.mesh.primitive_torus_add(major_segments=20, minor_segments=8, major_radius=0.72, minor_radius=0.09, location=(0.15, -0.1, 0.1), rotation=(0.15, -0.1, 0.0))
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.22, location=(0.0, 0.0, 0.72))
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.context.view_layer.objects.active = beacon
+    bpy.ops.object.join()
+    _add_uv_if_missing(beacon)
+    _export_glb(out_path)
+
+
 def main():
     argv = sys.argv
     if "--" in argv:
@@ -216,7 +362,16 @@ def main():
     _gen_catwalk_straight(os.path.join(out_dir, "raw_sky_catwalk_straight.glb"))
     _gen_catwalk_corner(os.path.join(out_dir, "raw_sky_catwalk_corner.glb"))
     _gen_catwalk_ramp(os.path.join(out_dir, "raw_sky_catwalk_ramp.glb"))
-    print(f"[GENERATOR] Wrote 6 raw GLB test drops to {out_dir}")
+    _gen_watchtower_intact(os.path.join(out_dir, "raw_d01_watchtower_02_intact.glb"))
+    _gen_watchtower_sabotaged(os.path.join(out_dir, "raw_d01_watchtower_02_sabotaged.glb"))
+    _gen_watchtower_rewired(os.path.join(out_dir, "raw_d01_watchtower_02_rewired.glb"))
+    _gen_skygate_shut(os.path.join(out_dir, "raw_d12_skygate_01_shut.glb"))
+    _gen_skygate_open(os.path.join(out_dir, "raw_d12_skygate_01_open.glb"))
+    _gen_skygate_sealed(os.path.join(out_dir, "raw_d12_skygate_01_sealed.glb"))
+    _gen_aria_pending(os.path.join(out_dir, "raw_d12_aria_pending.glb"))
+    _gen_aria_saved(os.path.join(out_dir, "raw_d12_aria_saved.glb"))
+    _gen_aria_fallen_beacon(os.path.join(out_dir, "raw_d12_aria_fallen_beacon.glb"))
+    print(f"[GENERATOR] Wrote 15 raw GLB test drops to {out_dir}")
 
 
 if __name__ == "__main__":

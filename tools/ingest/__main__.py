@@ -4,7 +4,11 @@ import argparse
 import json
 import sys
 
-from tools.ingest.pipeline import ingest_default_phase2_batch, ingest_single_inbox_drop
+from tools.ingest.pipeline import (
+    ingest_default_phase2_batch,
+    ingest_phase3_batch,
+    ingest_single_inbox_drop,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -13,7 +17,7 @@ def main(argv: list[str] | None = None) -> int:
         "target",
         nargs="?",
         default="phase2-batch",
-        help="Either 'phase2-batch' or a bare filename inside inbox/.",
+        help="Either 'phase2-batch', 'phase3-batch', or a bare filename inside inbox/.",
     )
     parser.add_argument("--texture-size", type=int, default=256, choices=[128, 256])
     parser.add_argument("--tri-budget", type=int, default=600)
@@ -23,6 +27,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.target == "phase2-batch":
         report = ingest_default_phase2_batch(
+            blender_exe=args.blender_exe,
+            texture_size=args.texture_size,
+        )
+    elif args.target == "phase3-batch":
+        report = ingest_phase3_batch(
             blender_exe=args.blender_exe,
             texture_size=args.texture_size,
         )

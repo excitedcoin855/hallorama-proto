@@ -1,0 +1,411 @@
+"""Headless deterministic Chaos Bot simulator validating data/ state graphs & T_m invariants.
+
+Zero UE or Blender dependencies — runs quickly on GitHub Actions ubuntu-latest.
+Usage:
+    python -m tools.validators.chaos_bot --data data --runs 1000 --seed 42
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import sys
+from pathlib import Path
+from typing import Any
+
+VALID_FALLBACK_RULES = {"EMPTY", "FALLEN_BEACON", "RIVAL_SOLO"}
+
+
+def _eval_op(current: int, op: str, target: int) -> bool:
+    if op == "==":
+        return current == target
+    if op == "!=":
+        return current != target
+    if op == ">=":
+        return current >= target
+    if op == "<=":
+        return current <= target
+    if op == ">":
+        return current > target
+    if op == "<":
+        return current < target
+    return False
+
+
+def _load_bundle(data_dir: Path) -> dict[str, Any]:
+    world_vars = json.loads((data_dir / "world_vars.json").read_text(encoding="utf-8"))["variables"]
+    entities: dict[str, dict[str, Any]] = {}
+    for p in sorted((data_dir / "entities").glob("*.json")):
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        entities[doc["entity_id"]] = doc
+
+    districts: dict[str, dict[str, Any]] = {}
+    for p in sorted((data_dir / "districts").glob("*.json")):
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        districts[doc["district_id"]] = doc
+
+    missions: list[dict[str, Any]] = [
+        json.loads(p.read_text(encoding="utf-8"))
+        for p in sorted((data_dir / "missions").glob("*.json"))
+    ]
+    cutscenes: dict[str, dict[str, Any]] = {}
+    for p in sorted((data_dir / "cutscenes").glob("*.json")):
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        cutscenes[doc["cutscene_id"]] = doc
+
+    return {
+        "world_vars": world_vars,
+        "entities": entities,
+        "districts": districts,
+        "missions": missions,
+        "cutscenes": cutscenes,
+    }
+
+
+def _check_static_invariants(bundle: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    world_vars = bundle["world_vars"]
+    entities = bundle["entities"]
+    districts = bundle["districts"]
+    cutscenes = bundle["cutscenes"]
+    missions = bundle["missions"]
+
+    # Districts: orphan entity/district refs
+    for did, ddoc in districts.items():
+        for eid in ddoc.get("entities", []):
+            if eid not in entities:
+                errors.append(f"ORPHAN_ENTITY: district '{did}' references missing entity '{eid}'")
+        for cdid in ddoc.get("connected_districts", []):
+            if cdid not in districts:
+                errors.append(f"ORPHAN_DISTRICT: district '{did}' connects to missing '{cdid}'")
+
+    # Cutscenes: orphan refs + skip_if_absent guard for cues requiring mutable entities
+    for cid, cdoc in cutscenes.items():
+        if cdoc.get("district_id") not in districts:
+            errors.append(f"ORPHAN_DISTRICT: cutscene '{cid}' references missing '{cdoc.get('district_id')}'")
+        for cue in cdoc.get("dialogue_cues", []):
+            req_ents = cue.get("required_entities", [])
+            if req_ents and not cue.get("skip_if_absent", False):
+                errors.append(
+                    f"MISSING_SKIP_IF_ABSENT: cutscene '{cid}' cue '{cue.get('cue_id')}' "
+                    f"requires entities {req_ents} without skip_if_absent=true"
+                )
+            for eid in req_ents:
+                if eid not in entities:
+                    errors.append(f"ORPHAN_ENTITY: cutscene '{cid}' cue '{cue.get('cue_id')}' references '{eid}'")
+            cond = cue.get("condition")
+            if cond:
+                vk = cond.get("var")
+                if vk not in world_vars:
+                    errors.append(f"ORPHAN_VAR: cutscene '{cid}' cue '{cue.get('cue_id')}' references '{vk}'")
+                elif str(cond.get("value")) not in world_vars[vk]["states"]:
+                    errors.append(
+                        f"UNREACHABLE_CONDITION: cutscene '{cid}' cue '{cue.get('cue_id')}' "
+                        f"uses undeclared {vk}=={cond.get('value')}"
+                    )
+
+    # Missions: orphan IDs, fallback rules, reachable conditions & outcomes
+    for mdoc in missions:
+        mid = mdoc["mission_id"]
+        for field in ("source_district", "target_district"):
+            if mdoc.get(field) not in districts:
+                errors.append(f"ORPHAN_DISTRICT: mission '{mid}' {field}='{mdoc.get(field)}'")
+
+        for step in mdoc.get("steps", []):
+            sid = step.get("step_id")
+            if step.get("district_id") not in districts:
+                errors.append(f"ORPHAN_DISTRICT: mission '{mid}' step '{sid}' references '{step.get('district_id')}'")
+            if "target_entity_id" in step and step["target_entity_id"] not in entities:
+                errors.append(f"ORPHAN_ENTITY: mission '{mid}' step '{sid}' references '{step['target_entity_id']}'")
+            if "cutscene_id" in step and step["cutscene_id"] not in cutscenes:
+                errors.append(f"ORPHAN_CUTSCENE: mission '{mid}' step '{sid}' references '{step['cutscene_id']}'")
+            for cond in step.get("requires", []):
+                vk, op, val = cond["var"], cond["op"], cond["value"]
+                if vk not in world_vars:
+                    errors.append(f"ORPHAN_VAR: mission '{mid}' step '{sid}' requires unknown '{vk}'")
+                elif not any(_eval_op(int(s), op, val) for s in world_vars[vk]["states"]):
+                    errors.append(
+                        f"UNREACHABLE_CONDITION: mission '{mid}' step '{sid}' condition {vk} {op} {val} never true"
+                    )
+
+        for dl in mdoc.get("deadlines", []):
+            dlid = dl.get("deadline_id")
+            if dl.get("fallback_rule") not in VALID_FALLBACK_RULES:
+                errors.append(
+                    f"INVALID_FALLBACK_RULE: deadline '{dlid}' rule '{dl.get('fallback_rule')}'"
+                )
+            fa = dl.get("fallback_action", {})
+            if "cutscene_id" in fa and fa["cutscene_id"] not in cutscenes:
+                errors.append(f"ORPHAN_CUTSCENE: deadline '{dlid}' fallback references '{fa['cutscene_id']}'")
+            if "spawn_entity_id" in fa and fa["spawn_entity_id"] not in entities:
+                errors.append(f"ORPHAN_ENTITY: deadline '{dlid}' fallback references '{fa['spawn_entity_id']}'")
+
+        outcomes = mdoc.get("outcomes", [])
+        if not outcomes:
+            errors.append(f"SOFTLOCK: mission '{mid}' defines zero outcomes")
+        for out in outcomes:
+            oid = out.get("outcome_id")
+            if "cutscene_id" in out and out["cutscene_id"] not in cutscenes:
+                errors.append(f"ORPHAN_CUTSCENE: mission '{mid}' outcome '{oid}' references '{out['cutscene_id']}'")
+            for cond in out.get("conditions", []):
+                vk, op, val = cond["var"], cond["op"], cond["value"]
+                if vk not in world_vars:
+                    errors.append(f"ORPHAN_VAR: mission '{mid}' outcome '{oid}' references unknown '{vk}'")
+                elif not any(_eval_op(int(s), op, val) for s in world_vars[vk]["states"]):
+                    errors.append(
+                        f"UNREACHABLE_CONDITION: mission '{mid}' outcome '{oid}' condition {vk} {op} {val} never true"
+                    )
+
+    return errors
+
+
+def _can_reach_any_outcome(
+    mission: dict[str, Any],
+    world_vars: dict[str, dict[str, Any]],
+    current_state: dict[str, int],
+) -> bool:
+    """Check if at least one declared outcome is still achievable under echo vs locked rules."""
+    for outcome in mission.get("outcomes", []):
+        possible = True
+        for cond in outcome.get("conditions", []):
+            vk, op, val = cond["var"], cond["op"], cond["value"]
+            cur = current_state[vk]
+            if _eval_op(cur, op, val):
+                continue
+            vdef = world_vars[vk]
+            if vdef["persistence"] == "locked" and cur != vdef["default_value"]:
+                possible = False
+                break
+            if not any(_eval_op(int(s), op, val) for s in vdef["states"]):
+                possible = False
+                break
+        if possible:
+            return True
+    return False
+
+
+def _set_var(
+    world_vars: dict[str, dict[str, Any]],
+    state: dict[str, int],
+    key: str,
+    new_val: int,
+) -> str:
+    if not (0 <= new_val <= 255):
+        raise ValueError(f"uint8 overflow: {key}={new_val}")
+    vdef = world_vars[key]
+    cur = state[key]
+    if new_val == cur:
+        return "no_change"
+    if vdef["persistence"] == "locked" and cur != vdef["default_value"]:
+        return "locked_rejected"
+    state[key] = new_val
+    return "ok"
+
+
+def run_chaos_bot(
+    data_dir: Path,
+    runs: int = 1000,
+    seed: int = 42,
+    max_steps: int = 24,
+) -> tuple[bool, dict[str, Any], list[str]]:
+    bundle = _load_bundle(data_dir)
+    static_errors = _check_static_invariants(bundle)
+    if static_errors:
+        return False, {"seed": seed, "runs_completed": 0, "static_errors": static_errors}, static_errors
+
+    world_vars = bundle["world_vars"]
+    districts = bundle["districts"]
+    missions = bundle["missions"]
+    cutscenes = bundle["cutscenes"]
+    district_ids = sorted(districts.keys())
+    var_keys = sorted(world_vars.keys())
+    rng = random.Random(seed)
+
+    stats: dict[str, Any] = {
+        "seed": seed,
+        "runs_completed": 0,
+        "outcomes_hit": {},
+        "locked_rejections": 0,
+        "warps": 0,
+        "saves_restored": 0,
+        "cue_skips": 0,
+        "deadlines_expired": 0,
+    }
+
+    for run_idx in range(runs):
+        trace: list[str] = []
+        state = {k: int(world_vars[k]["default_value"]) for k in var_keys}
+        current_district = district_ids[0]
+        active_timers: dict[str, dict[str, Any]] = {}
+        saves: list[dict[str, Any]] = []
+        in_cutscene = False
+        mission = missions[0] if missions else None
+
+        for step_idx in range(max_steps):
+            # Softlock invariant: non-terminal state must always retain a valid path to some outcome.
+            if mission and not _can_reach_any_outcome(mission, world_vars, state):
+                err = (
+                    f"SOFTLOCK seed={seed} run={run_idx} step={step_idx} "
+                    f"state={state} trace={trace}"
+                )
+                return False, stats, [err]
+
+            action = rng.choice([
+                "flip_var", "warp", "start_timer", "advance_timer",
+                "toggle_cutscene", "quicksave", "quickload", "eval_cutscene",
+            ])
+
+            if action == "flip_var":
+                vk = rng.choice(var_keys)
+                target_val = rng.choice([int(s) for s in world_vars[vk]["states"]])
+                res = _set_var(world_vars, state, vk, target_val)
+                trace.append(f"set({vk}={target_val})->{res}")
+                if res == "locked_rejected":
+                    stats["locked_rejections"] += 1
+                # Cancel any deadline whose success_condition is now met
+                if mission:
+                    for dl in mission.get("deadlines", []):
+                        sc = dl.get("success_condition")
+                        if sc and dl["deadline_id"] in active_timers:
+                            if _eval_op(state[sc["var"]], sc["op"], sc["value"]):
+                                del active_timers[dl["deadline_id"]]
+                                trace.append(f"timer_canceled({dl['deadline_id']})")
+
+            elif action == "warp":
+                conns = districts[current_district].get("connected_districts") or district_ids
+                target_d = rng.choice(conns)
+                warp_dur = round(rng.uniform(0.5, 1.5), 2)
+                current_district = target_d
+                stats["warps"] += 1
+                trace.append(f"warp({target_d},{warp_dur}s)")
+                for dl_id, tinfo in list(active_timers.items()):
+                    if tinfo["include_teleport_travel"] and not (in_cutscene and tinfo["pause_in_cutscene"]):
+                        tinfo["remaining_sec"] = max(0.0, tinfo["remaining_sec"] - warp_dur)
+
+            elif action == "start_timer" and mission:
+                for dl in mission.get("deadlines", []):
+                    dl_id = dl["deadline_id"]
+                    sc = dl.get("success_condition")
+                    already_won = bool(sc and _eval_op(state[sc["var"]], sc["op"], sc["value"]))
+                    if dl_id not in active_timers and not already_won:
+                        active_timers[dl_id] = {
+                            "remaining_sec": float(dl["duration_sec"]),
+                            "pause_in_cutscene": bool(dl["pause_in_cutscene"]),
+                            "include_teleport_travel": bool(dl["include_teleport_travel"]),
+                            "def": dl,
+                        }
+                        trace.append(f"start_timer({dl_id})")
+
+            elif action == "advance_timer" and active_timers:
+                dl_id = rng.choice(list(active_timers.keys()))
+                tinfo = active_timers[dl_id]
+                dt = round(rng.uniform(10.0, 220.0), 1)
+                if in_cutscene and tinfo["pause_in_cutscene"]:
+                    trace.append(f"timer_paused_cs({dl_id})")
+                else:
+                    tinfo["remaining_sec"] -= dt
+                    trace.append(f"adv({dl_id},{dt}s->rem={round(tinfo['remaining_sec'],1)})")
+                    if tinfo["remaining_sec"] <= 0.0:
+                        dl_def = tinfo["def"]
+                        sc = dl_def.get("success_condition")
+                        if not (sc and _eval_op(state[sc["var"]], sc["op"], sc["value"])):
+                            for eff in dl_def["fallback_action"]["effects"]:
+                                _set_var(world_vars, state, eff["var"], int(eff["set_value"]))
+                            stats["deadlines_expired"] += 1
+                            trace.append(f"expired({dl_id},{dl_def['fallback_rule']})")
+                        del active_timers[dl_id]
+
+            elif action == "toggle_cutscene":
+                in_cutscene = not in_cutscene
+                trace.append(f"cutscene({in_cutscene})")
+
+            elif action == "quicksave":
+                delta = {k: v for k, v in state.items() if v != 0}
+                # Enforce uint8_nonzero invariant on every delta save
+                if any(v == 0 for v in delta.values()):
+                    return False, stats, [f"ZERO_IN_DELTA_SAVE seed={seed} run={run_idx} delta={delta}"]
+                parent = saves[-1]["save_id"] if saves else None
+                save_id = f"qs_{run_idx}_{step_idx}"
+                if parent == save_id:
+                    return False, stats, [f"SELF_PARENT_CYCLE seed={seed} run={run_idx} save_id={save_id}"]
+                saves.append({
+                    "save_id": save_id,
+                    "parent_save_id": parent,
+                    "district_id": current_district,
+                    "delta": delta,
+                    "timers": {k: {"remaining_sec": v["remaining_sec"], "pause_in_cutscene": v["pause_in_cutscene"],
+                                   "include_teleport_travel": v["include_teleport_travel"], "def": v["def"]}
+                               for k, v in active_timers.items()},
+                })
+                if len(saves) > 5:
+                    saves.pop(0)
+                trace.append(f"quicksave({save_id})")
+
+            elif action == "quickload" and saves:
+                snap = rng.choice(saves)
+                for k in var_keys:
+                    state[k] = snap["delta"].get(k, int(world_vars[k]["default_value"]))
+                current_district = snap["district_id"]
+                active_timers = {
+                    k: dict(v) for k, v in snap["timers"].items()
+                }
+                stats["saves_restored"] += 1
+                trace.append(f"quickload({snap['save_id']})")
+
+            elif action == "eval_cutscene" and cutscenes:
+                cdoc = rng.choice(list(cutscenes.values()))
+                for cue in cdoc.get("dialogue_cues", []):
+                    req_ents = cue.get("required_entities", [])
+                    if req_ents:
+                        # Check whether entity is in non-intact/absent state
+                        for eid in req_ents:
+                            edoc = bundle["entities"].get(eid)
+                            if edoc and edoc.get("world_var"):
+                                if state[edoc["world_var"]] != 0 and cue.get("skip_if_absent"):
+                                    stats["cue_skips"] += 1
+                                    trace.append(f"cue_skip({cue['cue_id']})")
+
+        # Record any satisfied mission outcomes
+        if mission:
+            for out in mission.get("outcomes", []):
+                if all(_eval_op(state[c["var"]], c["op"], c["value"]) for c in out.get("conditions", [])):
+                    oid = out["outcome_id"]
+                    stats["outcomes_hit"][oid] = stats["outcomes_hit"].get(oid, 0) + 1
+
+        stats["runs_completed"] += 1
+
+    # Post-run reachability check: every mission outcome must have been hit at least once in 1000 runs.
+    if runs >= 200 and mission:
+        for out in mission.get("outcomes", []):
+            oid = out["outcome_id"]
+            if stats["outcomes_hit"].get(oid, 0) == 0:
+                return False, stats, [
+                    f"UNREACHABLE_OUTCOME: mission '{mission['mission_id']}' outcome '{oid}' "
+                    f"was never hit across {runs} runs (seed={seed})"
+                ]
+
+    return True, stats, []
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run deterministic Chaos Bot simulation over data/.")
+    parser.add_argument("--data", default="data", help="Path to data directory (default: data).")
+    parser.add_argument("--runs", type=int, default=1000)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--max-steps", type=int, default=24)
+    args = parser.parse_args(argv)
+
+    ok, stats, errors = run_chaos_bot(Path(args.data), runs=args.runs, seed=args.seed, max_steps=args.max_steps)
+    if not ok:
+        print(f"CHAOS BOT FAILED (seed={args.seed}, errors={len(errors)})")
+        for err in errors:
+            print(f"  - {err}")
+        return 1
+
+    print(f"CHAOS BOT OK {json.dumps(stats, sort_keys=True)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

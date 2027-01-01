@@ -8,6 +8,7 @@
 class UHalloramaWorldStateSubsystem;
 class UHalloramaFogControllerComponent;
 class UHalloramaSaveSubsystem;
+class UHalloramaDeadlineSubsystem;
 class FHalloramaTraceLogger;
 
 UENUM(BlueprintType)
@@ -48,7 +49,8 @@ public:
 		UHalloramaWorldStateSubsystem* InWS,
 		UHalloramaSaveSubsystem* InSS,
 		UHalloramaFogControllerComponent* InFC,
-		TSharedPtr<FHalloramaTraceLogger> InLogger = nullptr
+		TSharedPtr<FHalloramaTraceLogger> InLogger = nullptr,
+		UHalloramaDeadlineSubsystem* InDL = nullptr
 	);
 
 	bool BeginWarp(
@@ -77,6 +79,7 @@ private:
 	void FinishWarp();
 	UHalloramaSaveSubsystem* ResolveSaveSubsystem() const;
 	UHalloramaFogControllerComponent* ResolveFogController() const;
+	UHalloramaDeadlineSubsystem* ResolveDeadlineSubsystem() const;
 
 	EHalloramaWarpPhase CurrentPhase = EHalloramaWarpPhase::Idle;
 	float ActiveDurationSec = 0.8f;
@@ -90,5 +93,6 @@ private:
 	TWeakObjectPtr<UHalloramaWorldStateSubsystem> WorldStateOverride;
 	TWeakObjectPtr<UHalloramaSaveSubsystem> SaveSubsystemOverride;
 	TWeakObjectPtr<UHalloramaFogControllerComponent> FogControllerOverride;
+	TWeakObjectPtr<UHalloramaDeadlineSubsystem> DeadlineOverride;
 	TSharedPtr<FHalloramaTraceLogger> TraceLogger;
 };

@@ -2,6 +2,7 @@
 #include "HalloramaWorldStateSubsystem.h"
 #include "HalloramaFogControllerComponent.h"
 #include "HalloramaSkyWarpSubsystem.h"
+#include "HalloramaDeadlineSubsystem.h"
 #include "HalloramaTraceLogger.h"
 #include "HalloramaProtoModule.h"
 #include "Dom/JsonObject.h"
@@ -58,6 +59,24 @@ void UHalloramaSaveSubsystem::SetFogController(UHalloramaFogControllerComponent*
 void UHalloramaSaveSubsystem::SetSkyWarpSubsystem(UHalloramaSkyWarpSubsystem* InSkyWarp)
 {
 	SkyWarpPtr = InSkyWarp;
+}
+
+void UHalloramaSaveSubsystem::SetDeadlineSubsystem(UHalloramaDeadlineSubsystem* InDeadline)
+{
+	DeadlinePtr = InDeadline;
+}
+
+UHalloramaDeadlineSubsystem* UHalloramaSaveSubsystem::ResolveDeadlineSubsystem() const
+{
+	if (UHalloramaDeadlineSubsystem* Override = DeadlinePtr.Get())
+	{
+		return Override;
+	}
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		return GI->GetSubsystem<UHalloramaDeadlineSubsystem>();
+	}
+	return nullptr;
 }
 
 void UHalloramaSaveSubsystem::SetTraceLogger(TSharedPtr<FHalloramaTraceLogger> InLogger)
@@ -206,7 +225,15 @@ bool UHalloramaSaveSubsystem::SaveQuickRing(
 	Meta.TimestampUtc = HalloramaStringUtil::GetUtcIso8601();
 	Meta.Location = EffectiveLocation;
 	Meta.Rotation = EffectiveRotation;
-	Meta.ActiveTimers = ActiveTimers;
+	if (UHalloramaDeadlineSubsystem* DL = ResolveDeadlineSubsystem())
+	{
+		TArray<FHalloramaActiveTimer> LiveTimers = DL->ExportActiveTimersForSave();
+		Meta.ActiveTimers = LiveTimers.Num() > 0 ? LiveTimers : ActiveTimers;
+	}
+	else
+	{
+		Meta.ActiveTimers = ActiveTimers;
+	}
 	Meta.DeltaWorldState = WS->ExportDeltaState();
 
 	const FString TargetPath = GetQuickRingPath(Slot);
@@ -279,7 +306,15 @@ bool UHalloramaSaveSubsystem::SaveDecisionAnchor(
 	Meta.TimestampUtc = HalloramaStringUtil::GetUtcIso8601();
 	Meta.Location = Location;
 	Meta.Rotation = Rotation;
-	Meta.ActiveTimers = ActiveTimers;
+	if (UHalloramaDeadlineSubsystem* DL = ResolveDeadlineSubsystem())
+	{
+		TArray<FHalloramaActiveTimer> LiveTimers = DL->ExportActiveTimersForSave();
+		Meta.ActiveTimers = LiveTimers.Num() > 0 ? LiveTimers : ActiveTimers;
+	}
+	else
+	{
+		Meta.ActiveTimers = ActiveTimers;
+	}
 	Meta.DeltaWorldState = WS->ExportDeltaState();
 
 	if (!WriteSaveAtomically(TargetPath, Meta, OutError))
@@ -673,6 +708,10 @@ bool UHalloramaSaveSubsystem::ReadAndApplySave(
 	WS->ApplySnapshotForLoad(Meta.DeltaWorldState, FString::Printf(TEXT("load_%s"), *Meta.SaveId));
 	CurrentDistrictId = Meta.DistrictId;
 	ActiveTimers = Meta.ActiveTimers;
+	if (UHalloramaDeadlineSubsystem* DL = ResolveDeadlineSubsystem())
+	{
+		DL->RestoreActiveTimersFromLoad(Meta.ActiveTimers);
+	}
 	FallbackFogMood = Meta.FogMood;
 	LastSaveId = Meta.SaveId;
 

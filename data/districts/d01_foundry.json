@@ -5,7 +5,7 @@
   "display_name": "Foundry Basin",
   "biome_tag": "industrial_mist",
   "master_material": "/Game/Materials/M_Hallorama_Shared",
-  "ue_map_path": "/Game/Hallorama/Maps/L_D01_Foundry",
+  "ue_map_path": "/Game/Maps/L_D01_Foundry",
   "fog_mood": "calm_mist",
   "fog_overrides": [
     {
