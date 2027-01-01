@@ -1,0 +1,36 @@
+{
+  "schema_type": "district",
+  "schema_version": "1.0.0",
+  "district_id": "D01",
+  "display_name": "Foundry Basin",
+  "biome_tag": "industrial_mist",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_map_path": "/Game/Hallorama/Maps/L_D01_Foundry",
+  "fog_mood": "calm_mist",
+  "fog_overrides": [
+    {
+      "condition": { "var": "AB", "op": "==", "value": 2 },
+      "fog_mood": "echo_corrupt"
+    }
+  ],
+  "atmosphere": {
+    "fog_density": 0.045,
+    "fog_color_hex": "#3A4B5C",
+    "volumetric_scattering": 2.1,
+    "sky_tint_hex": "#5E7385",
+    "ambient_intensity": 0.65
+  },
+  "entities": [
+    "D01.PowerCore.01",
+    "D01.Watchtower.02"
+  ],
+  "connected_districts": [
+    "D12"
+  ],
+  "warp_entry_points": [
+    {
+      "entry_id": "foundry_pad_01",
+      "location": [0.0, 0.0, 100.0]
+    }
+  ]
+}

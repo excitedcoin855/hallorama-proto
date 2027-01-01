@@ -1,0 +1,117 @@
+{
+  "schema_type": "mission",
+  "schema_version": "1.0.0",
+  "mission_id": "M01_AriaRescue",
+  "title": "Blackout Before Dawn",
+  "source_district": "D01",
+  "target_district": "D12",
+  "decision_anchor_id": "anchor_pre_d01_core_choice",
+  "steps": [
+    {
+      "step_id": "d01_resolve_core",
+      "district_id": "D01",
+      "summary": "Leave, take, or destroy the D01 power core before warping to the Spire.",
+      "target_entity_id": "D01.PowerCore.01",
+      "effects": [
+        {
+          "var": "AB",
+          "set_value": 1,
+          "reason": "Player steals the core for emergency SkyGate bypass."
+        }
+      ]
+    },
+    {
+      "step_id": "d01_resolve_tower",
+      "district_id": "D01",
+      "summary": "Optional sabotage or rewiring of D01 Watchtower 02.",
+      "target_entity_id": "D01.Watchtower.02",
+      "effects": [
+        {
+          "var": "AC",
+          "set_value": 2,
+          "reason": "Rewired tower widens sky-warp signal."
+        }
+      ]
+    },
+    {
+      "step_id": "d12_open_skygate",
+      "district_id": "D12",
+      "summary": "Bypass or seal the SkyGate and reach Aria before T_m expires.",
+      "target_entity_id": "D12.SkyGate.01",
+      "requires": [
+        { "var": "AB", "op": "!=", "value": 2 }
+      ],
+      "effects": [
+        {
+          "var": "LA",
+          "set_value": 1,
+          "reason": "SkyGate forced open."
+        }
+      ],
+      "cutscene_id": "CS_D12_AriaOutcome"
+    }
+  ],
+  "deadlines": [
+    {
+      "deadline_id": "TM_D12_AriaRescue",
+      "clock": "T_m",
+      "duration_sec": 180,
+      "pause_in_cutscene": true,
+      "include_teleport_travel": true,
+      "start_trigger": "d01_core_resolved",
+      "success_condition": {
+        "var": "SV",
+        "op": "==",
+        "value": 1
+      },
+      "fallback_rule": "FALLEN_BEACON",
+      "fallback_action": {
+        "description": "Replace Aria with her fallen distress beacon and lock SV=Lost_Expired.",
+        "effects": [
+          {
+            "var": "SV",
+            "set_value": 2,
+            "reason": "T_m deadline expired before arrival."
+          },
+          {
+            "var": "LA",
+            "set_value": 2,
+            "reason": "Automated lockdown seals the SkyGate."
+          }
+        ],
+        "cutscene_id": "CS_D12_AriaOutcome",
+        "spawn_entity_id": "D12.AriaRescue"
+      }
+    }
+  ],
+  "outcomes": [
+    {
+      "outcome_id": "aria_saved",
+      "conditions": [
+        { "var": "SV", "op": "==", "value": 1 }
+      ],
+      "effects": [
+        {
+          "var": "SV",
+          "set_value": 1,
+          "reason": "Reached Aria within T_m."
+        }
+      ],
+      "cutscene_id": "CS_D12_AriaOutcome"
+    },
+    {
+      "outcome_id": "aria_lost",
+      "conditions": [
+        { "var": "SV", "op": "==", "value": 2 }
+      ],
+      "effects": [
+        {
+          "var": "LA",
+          "set_value": 2,
+          "reason": "Gate seals permanently after missed rescue."
+        }
+      ],
+      "cutscene_id": "CS_D12_AriaOutcome"
+    }
+  ]
+}

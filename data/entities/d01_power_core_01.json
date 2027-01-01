@@ -1,0 +1,44 @@
+{
+  "schema_type": "entity",
+  "schema_version": "1.0.0",
+  "entity_id": "D01.PowerCore.01",
+  "display_name": "D01 Power Core",
+  "district_id": "D01",
+  "world_var": "AB",
+  "category": "interactable",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_asset_path": "/Game/Hallorama/Entities/D01/PowerCore_01",
+  "states": {
+    "Intact_0": {
+      "state_value": 0,
+      "label": "Online",
+      "mesh": "assets/meshes/d01_power_core_01_online.glb",
+      "texture": "assets/textures/d01_power_core_01_online.png",
+      "visible": true,
+      "collision": true,
+      "material_params": {
+        "EmissiveStrength": 2.5
+      }
+    },
+    "Taken_1": {
+      "state_value": 1,
+      "label": "Taken",
+      "mesh": "assets/meshes/d01_power_core_01_taken.glb",
+      "texture": "assets/textures/d01_power_core_01_taken.png",
+      "visible": true,
+      "collision": true,
+      "material_params": {
+        "EmissiveStrength": 0.1
+      }
+    },
+    "Broken_2": {
+      "state_value": 2,
+      "label": "Destroyed",
+      "mesh": "assets/meshes/d01_power_core_01_destroyed.glb",
+      "texture": "assets/textures/d01_power_core_01_destroyed.png",
+      "visible": true,
+      "collision": true,
+      "vfx_cue": "spark_residue"
+    }
+  }
+}

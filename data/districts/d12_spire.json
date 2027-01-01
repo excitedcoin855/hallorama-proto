@@ -1,0 +1,36 @@
+{
+  "schema_type": "district",
+  "schema_version": "1.0.0",
+  "district_id": "D12",
+  "display_name": "SkyGate Spire",
+  "biome_tag": "high_altitude_fog",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_map_path": "/Game/Hallorama/Maps/L_D12_Spire",
+  "fog_mood": "storm_amber",
+  "fog_overrides": [
+    {
+      "condition": { "var": "LA", "op": "==", "value": 2 },
+      "fog_mood": "echo_corrupt"
+    }
+  ],
+  "atmosphere": {
+    "fog_density": 0.06,
+    "fog_color_hex": "#1F2937",
+    "volumetric_scattering": 3.4,
+    "sky_tint_hex": "#7D95B2",
+    "ambient_intensity": 0.45
+  },
+  "entities": [
+    "D12.SkyGate.01",
+    "D12.AriaRescue"
+  ],
+  "connected_districts": [
+    "D01"
+  ],
+  "warp_entry_points": [
+    {
+      "entry_id": "spire_arrival_01",
+      "location": [1200.0, -300.0, 850.0]
+    }
+  ]
+}

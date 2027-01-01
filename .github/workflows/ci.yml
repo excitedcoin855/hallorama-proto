@@ -12,8 +12,10 @@ jobs:
         run: git lfs fsck --pointers
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: Run Schema & Validator Tests
-        run: |
-          pip install pytest jsonschema
-          pytest tools/validators/
+          python-version: "3.13"
+      - name: Install dev dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Validate data directory
+        run: python -m tools.validators.validate data
+      - name: Run validator unit tests
+        run: python -m pytest tools/validators -v

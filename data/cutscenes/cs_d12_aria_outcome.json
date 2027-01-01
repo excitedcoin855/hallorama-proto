@@ -1,0 +1,48 @@
+{
+  "schema_type": "cutscene",
+  "schema_version": "1.0.0",
+  "cutscene_id": "CS_D12_AriaOutcome",
+  "clock": "T_cs",
+  "duration_sec": 24.0,
+  "district_id": "D12",
+  "music": {
+    "track": "assets/audio/d12_spire_resolve.ogg",
+    "fade_in_sec": 1.5,
+    "fade_out_sec": 3.0,
+    "end_behavior": "Carry_To_Gameplay",
+    "auto_duck": true,
+    "volume": 0.85,
+    "loop": false
+  },
+  "dialogue_cues": [
+    {
+      "cue_id": "aria_line_01",
+      "speaker": "Aria",
+      "text": "You actually cut through the fog before the gate sealed.",
+      "at_sec": 2.0,
+      "duration_sec": 4.5,
+      "skip_if_absent": true,
+      "face_anim": "aria_relieved_01",
+      "face_offset_sec": -0.25,
+      "required_entities": ["D12.AriaRescue"],
+      "condition": { "var": "SV", "op": "==", "value": 1 }
+    },
+    {
+      "cue_id": "beacon_line_01",
+      "speaker": "Beacon",
+      "text": "Signal archive: lock engaged. SkyGate sealed.",
+      "at_sec": 8.0,
+      "duration_sec": 4.0,
+      "skip_if_absent": false,
+      "condition": { "var": "SV", "op": "==", "value": 2 }
+    }
+  ],
+  "camera_cues": [
+    {
+      "cue_id": "cam_establish_gate",
+      "at_sec": 0.0,
+      "shot_type": "wide_fog_establish",
+      "focus_entity_id": "D12.SkyGate.01"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "schema_type": "quicksave",
+  "schema_version": "1.0.0",
+  "save_id": "qs_ring_slot_0",
+  "save_type": "quick_ring",
+  "parent_save_id": "anchor_pre_d01_core_choice",
+  "fog_mood": "storm_amber",
+  "slot_index": 0,
+  "timestamp_utc": "2027-01-01T10:00:00Z",
+  "district_id": "D01",
+  "player_transform": {
+    "location": [120.0, -45.0, 100.0],
+    "rotation": [0.0, 90.0, 0.0]
+  },
+  "active_timers": [
+    {
+      "deadline_id": "TM_D12_AriaRescue",
+      "remaining_sec": 142.5,
+      "paused": false
+    }
+  ],
+  "world_state": {
+    "AB": 1,
+    "AC": 2
+  },
+  "write_mode": "atomic_tmp",
+  "notes": "Sample schema fixture for 5-slot rolling quicksave ring (slot_index 0..4)."
+}
