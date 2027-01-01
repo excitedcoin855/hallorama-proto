@@ -8,6 +8,6 @@ public class HalloramaProtoEditorTarget : TargetRules
 		Type = TargetType.Editor;
 		DefaultBuildSettings = BuildSettingsVersion.V7;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;
-		ExtraModuleNames.Add("HalloramaProto");
+		ExtraModuleNames.AddRange(new string[] { "HalloramaProto", "HalloramaProtoEditor" });
 	}
 }

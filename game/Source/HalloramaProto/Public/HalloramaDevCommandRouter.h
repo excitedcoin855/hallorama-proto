@@ -5,6 +5,7 @@
 class UHalloramaWorldStateSubsystem;
 class UHalloramaSaveSubsystem;
 class UHalloramaFogControllerComponent;
+class UHalloramaSkyWarpSubsystem;
 class FHalloramaTraceLogger;
 
 /**
@@ -15,6 +16,7 @@ class FHalloramaTraceLogger;
  *   AB=2, LA=1, SV=2
  *   fog <calm_mist|storm_amber|echo_corrupt|auto>
  *   district <D01..D12>
+ *   warp <D01..D12>
  *   quicksave
  *   quickload <0..4>
  *   anchor <anchor_id> [label]
@@ -31,6 +33,7 @@ public:
 		UHalloramaSaveSubsystem* SaveSubsystem,
 		UHalloramaFogControllerComponent* FogController,
 		FString& OutMessage,
-		TSharedPtr<FHalloramaTraceLogger> TraceLogger = nullptr
+		TSharedPtr<FHalloramaTraceLogger> TraceLogger = nullptr,
+		UHalloramaSkyWarpSubsystem* SkyWarp = nullptr
 	);
 };

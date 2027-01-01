@@ -7,7 +7,7 @@
   "world_var": "AB",
   "category": "interactable",
   "master_material": "/Game/Materials/M_Hallorama_Shared",
-  "ue_asset_path": "/Game/Hallorama/Entities/D01/PowerCore_01",
+  "ue_asset_path": "/Game/Entities/D01_PowerCore_01",
   "states": {
     "Intact_0": {
       "state_value": 0,
@@ -18,7 +18,11 @@
       "collision": true,
       "material_params": {
         "EmissiveStrength": 2.5
-      }
+      },
+      "textures": [
+        "assets/textures/d01_power_core_01_online.png",
+        "assets/textures/d01_power_core_01_online_emissive.png"
+      ]
     },
     "Taken_1": {
       "state_value": 1,
@@ -38,7 +42,11 @@
       "texture": "assets/textures/d01_power_core_01_destroyed.png",
       "visible": true,
       "collision": true,
+      "material_params": {
+        "EmissiveStrength": 1.2
+      },
       "vfx_cue": "spark_residue"
     }
-  }
+  },
+  "notes": ""
 }

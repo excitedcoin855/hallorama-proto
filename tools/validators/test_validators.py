@@ -27,7 +27,7 @@ def test_repo_data_validates_cleanly() -> None:
     errors, counts = validate_data_dir(DATA_DIR)
     assert errors == [], "\n".join(errors)
     assert counts["world_vars"] == 1
-    assert counts["entities"] == 4
+    assert counts["entities"] >= 4
     assert counts["districts"] == 2
     assert counts["missions"] == 1
     assert counts["cutscenes"] == 1

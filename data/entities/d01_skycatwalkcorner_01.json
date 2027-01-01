@@ -1,0 +1,53 @@
+{
+  "schema_type": "entity",
+  "schema_version": "1.0.0",
+  "entity_id": "D01.SkyCatwalkCorner.01",
+  "display_name": "Sky Catwalk Corner",
+  "district_id": "D01",
+  "category": "prop",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_asset_path": "/Game/Entities/D01_SkyCatwalkCorner_01",
+  "states": {
+    "Intact_0": {
+      "state_value": 0,
+      "label": "Intact",
+      "mesh": "assets/meshes/sky_catwalk_corner.glb",
+      "texture": "assets/textures/sky_catwalk_corner.png",
+      "visible": true,
+      "collision": true,
+      "material_params": {
+        "RoughnessValue": 0.85,
+        "EmissiveStrength": 0.0
+      }
+    },
+    "Taken_1": {
+      "state_value": 1,
+      "label": "Taken",
+      "mesh": "assets/meshes/sky_catwalk_corner.glb",
+      "texture": "assets/textures/sky_catwalk_corner.png",
+      "visible": false,
+      "collision": false,
+      "material_params": {
+        "RoughnessValue": 0.92,
+        "EmissiveStrength": 0.0
+      }
+    },
+    "Broken_2": {
+      "state_value": 2,
+      "label": "Broken",
+      "mesh": "assets/meshes/sky_catwalk_corner.glb",
+      "texture": "assets/textures/sky_catwalk_corner.png",
+      "visible": true,
+      "collision": true,
+      "material_params": {
+        "RoughnessValue": 0.95,
+        "EmissiveStrength": 0.15
+      },
+      "vfx_cue": "rust_dust"
+    }
+  },
+  "tags": [
+    "modular",
+    "sky_catwalk"
+  ]
+}

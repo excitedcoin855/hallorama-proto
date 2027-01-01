@@ -1,4 +1,4 @@
-"""Build OFPA sandbox map /Game/Maps/L_Phase1_Sandbox with volumetric fog and test geometry.
+"""Build OFPA sandbox map /Game/Maps/L_Phase1_Sandbox with volumetric fog, AHalloramaEntityActor, and catwalk kit.
 
 Compatible with UE 5.8 bundled Python 3.11.8.
 """
@@ -8,8 +8,11 @@ import unreal
 MAP_DIR = "/Game/Maps"
 MAP_NAME = "L_Phase1_Sandbox"
 MAP_PATH = f"{MAP_DIR}/{MAP_NAME}"
-MI_ONLINE_PATH = "/Game/Materials/Instances/MI_Hallorama_Test_Online"
 MI_TAKEN_PATH = "/Game/Materials/Instances/MI_Hallorama_Test_Taken"
+
+
+def _load_or_none(path):
+    return unreal.EditorAssetLibrary.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else None
 
 
 def build_sandbox_map():
@@ -18,30 +21,17 @@ def build_sandbox_map():
 
     level_sub = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     actor_sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-
-    if unreal.EditorAssetLibrary.does_asset_exist(MAP_PATH):
-        unreal.EditorAssetLibrary.delete_asset(MAP_PATH)
+    editor_sub = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
 
     if not level_sub.new_level(MAP_PATH):
         raise RuntimeError(f"Failed to create new level at {MAP_PATH}")
 
-    editor_sub = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
     world = editor_sub.get_editor_world()
     if world:
-        # Enable One File Per Actor (OFPA) on the sandbox map via current ULevel API
-        try:
-            current_level = level_sub.get_current_level()
-            if current_level and hasattr(current_level, "set_use_external_actors"):
-                current_level.set_use_external_actors(True)
-            else:
-                # Fallback: toggle via world level packaging mode using World.get_outermost or LevelEditorSubsystem
-                lvl = unreal.find_object(world, "PersistentLevel")
-                if lvl and hasattr(lvl, "set_use_external_actors"):
-                    lvl.set_use_external_actors(True)
-                else:
-                    unreal.log_warning(f"[HALLORAMA] ULevel external actors API not exposed directly on {type(current_level)} (use Template OpenWorld or Editor toggle)")
-        except Exception as exc:
-            unreal.log_warning(f"[HALLORAMA] Could not toggle set_use_external_actors via Python: {exc}")
+        ok_ofpa = unreal.HalloramaEditorMapUtils.set_level_use_external_actors(world, True)
+        if not ok_ofpa:
+            raise RuntimeError("HalloramaEditorMapUtils.set_level_use_external_actors(world, True) returned False")
+        unreal.log("[HALLORAMA] Enabled OFPA (Use External Actors) on L_Phase1_Sandbox")
 
     # Directional light + sky light + volumetric fog
     sun = actor_sub.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 500), unreal.Rotator(-45, 35, 0))
@@ -69,9 +59,8 @@ def build_sandbox_map():
     if player_start:
         player_start.set_actor_label("Hallorama_PlayerStart")
 
-    cube_mesh = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cube")
-    mi_online = unreal.EditorAssetLibrary.load_asset(MI_ONLINE_PATH)
-    mi_taken = unreal.EditorAssetLibrary.load_asset(MI_TAKEN_PATH)
+    cube_mesh = _load_or_none("/Engine/BasicShapes/Cube")
+    mi_taken = _load_or_none(MI_TAKEN_PATH)
 
     floor = actor_sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, -50))
     if floor and cube_mesh:
@@ -82,18 +71,50 @@ def build_sandbox_map():
         if mi_taken:
             sm.set_material(0, mi_taken)
 
-    core = actor_sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(200, 0, 100))
-    if core and cube_mesh:
-        core.set_actor_label("Hallorama_D01_PowerCore_Proxy")
-        core.set_actor_scale3d(unreal.Vector(1.5, 1.5, 2.0))
-        sm = core.static_mesh_component
-        sm.set_static_mesh(cube_mesh)
-        if mi_online:
-            sm.set_material(0, mi_online)
+    # Spawn reactive 3-state AHalloramaEntityActor bound to D01.PowerCore.01 (AB)
+    core_actor = actor_sub.spawn_actor_from_class(unreal.HalloramaEntityActor, unreal.Vector(200, 0, 0))
+    if core_actor:
+        core_actor.set_actor_label("D01_PowerCore_01")
+        core_actor.set_editor_property("entity_id", "D01.PowerCore.01")
+        core_actor.set_editor_property("world_var_key", "AB")
+        visuals = []
+        for slot_name in ("intact_0", "taken_1", "broken_2"):
+            v = unreal.HalloramaEntityStateVisual()
+            v.set_editor_property("mesh", _load_or_none(f"/Game/Entities/D01_PowerCore_01/SM_d01_powercore_01_{slot_name}"))
+            v.set_editor_property("material", _load_or_none(f"/Game/Entities/D01_PowerCore_01/MI_d01_powercore_01_{slot_name}"))
+            v.set_editor_property("visible", True)
+            v.set_editor_property("collision", True)
+            visuals.append(v)
+        # Fallback if property name is visible/collision (UE strips leading 'b' on bool UPROPERTY)
+        try:
+            core_actor.set_editor_property("state_visuals", visuals)
+        except Exception as exc:
+            unreal.log_warning(f"[HALLORAMA] state_visuals note (BeginPlay loads via JSON if unset): {exc}")
+
+    # Place synced 3-piece modular sky-catwalk kit
+    catwalk_placements = [
+        ("Catwalk_Straight_01", "/Game/Entities/D01_SkyCatwalkStraight_01/SM_d01_skycatwalkstraight_01_intact_0",
+         "/Game/Entities/D01_SkyCatwalkStraight_01/MI_d01_skycatwalkstraight_01_intact_0", unreal.Vector(0, 450, 200)),
+        ("Catwalk_Corner_01", "/Game/Entities/D01_SkyCatwalkCorner_01/SM_d01_skycatwalkcorner_01_intact_0",
+         "/Game/Entities/D01_SkyCatwalkCorner_01/MI_d01_skycatwalkcorner_01_intact_0", unreal.Vector(500, 450, 200)),
+        ("Catwalk_Ramp_01", "/Game/Entities/D01_SkyCatwalkRamp_01/SM_d01_skycatwalkramp_01_intact_0",
+         "/Game/Entities/D01_SkyCatwalkRamp_01/MI_d01_skycatwalkramp_01_intact_0", unreal.Vector(-500, 450, 100)),
+    ]
+    for label, sm_path, mi_path, loc in catwalk_placements:
+        mesh_asset = _load_or_none(sm_path)
+        if not mesh_asset:
+            continue
+        act = actor_sub.spawn_actor_from_class(unreal.StaticMeshActor, loc)
+        if act:
+            act.set_actor_label(label)
+            act.static_mesh_component.set_static_mesh(mesh_asset)
+            mi_asset = _load_or_none(mi_path)
+            if mi_asset:
+                act.static_mesh_component.set_material(0, mi_asset)
 
     level_sub.save_current_level()
     unreal.EditorAssetLibrary.save_asset(MAP_PATH, only_if_is_dirty=False)
-    unreal.log(f"[HALLORAMA] Built and saved {MAP_PATH}")
+    unreal.log(f"[HALLORAMA] Built and saved OFPA map {MAP_PATH}")
 
 
 if __name__ == "__main__":

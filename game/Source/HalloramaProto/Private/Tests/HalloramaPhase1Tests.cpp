@@ -193,19 +193,19 @@ bool FHalloramaFogOverridesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Contains D12"), FC->GetDistrictDefinition(TEXT("D12")) != nullptr);
 	TestEqual(TEXT("D01 base fog calm_mist"), FC->GetEffectiveFogMood(), EHalloramaFogMood::CalmMist);
 
-	// Dirty-flag override: AB==2 triggers echo_corrupt
+	// Dirty-flag override: AB==2 triggers storm_amber
 	WS->SetVar(TEXT("AB"), 2, TEXT("trigger_fog"));
-	TestEqual(TEXT("AB==2 switches D01 fog to echo_corrupt"), FC->GetEffectiveFogMood(), EHalloramaFogMood::EchoCorrupt);
+	TestEqual(TEXT("AB==2 switches D01 fog to storm_amber"), FC->GetEffectiveFogMood(), EHalloramaFogMood::StormAmber);
 
 	// Manual override via DevCommandRouter, then `fog auto` restores rule-driven mood
 	FString Msg;
-	TestTrue(TEXT("Manual fog storm_amber"), FHalloramaDevCommandRouter::Execute(TEXT("fog storm_amber"), WS, nullptr, FC, Msg));
-	TestEqual(TEXT("Fog is storm_amber manual"), FC->GetEffectiveFogMood(), EHalloramaFogMood::StormAmber);
+	TestTrue(TEXT("Manual fog echo_corrupt"), FHalloramaDevCommandRouter::Execute(TEXT("fog echo_corrupt"), WS, nullptr, FC, Msg));
+	TestEqual(TEXT("Fog is echo_corrupt manual"), FC->GetEffectiveFogMood(), EHalloramaFogMood::EchoCorrupt);
 	TestTrue(TEXT("Manual override flag active"), FC->IsManualOverrideActive());
 
 	TestTrue(TEXT("fog auto clears manual override"), FHalloramaDevCommandRouter::Execute(TEXT("fog auto"), WS, nullptr, FC, Msg));
 	TestFalse(TEXT("Manual override cleared"), FC->IsManualOverrideActive());
-	TestEqual(TEXT("Fog reverted to rule-driven echo_corrupt"), FC->GetEffectiveFogMood(), EHalloramaFogMood::EchoCorrupt);
+	TestEqual(TEXT("Fog reverted to rule-driven storm_amber"), FC->GetEffectiveFogMood(), EHalloramaFogMood::StormAmber);
 
 	// Verify misleading filename still indexes by JSON district_id
 	const FString TempDistDir = GetCiVerifyDir(TEXT("_temp_districts"));

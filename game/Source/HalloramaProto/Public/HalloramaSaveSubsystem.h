@@ -7,6 +7,7 @@
 
 class UHalloramaWorldStateSubsystem;
 class UHalloramaFogControllerComponent;
+class UHalloramaSkyWarpSubsystem;
 class FHalloramaTraceLogger;
 
 /**
@@ -41,6 +42,7 @@ public:
 
 	void SetWorldStateOverride(UHalloramaWorldStateSubsystem* InWorldState);
 	void SetFogController(UHalloramaFogControllerComponent* InFogController);
+	void SetSkyWarpSubsystem(UHalloramaSkyWarpSubsystem* InSkyWarp);
 	void SetTraceLogger(TSharedPtr<FHalloramaTraceLogger> InLogger);
 
 	void SetCurrentDistrictId(const FString& DistrictId);
@@ -111,5 +113,6 @@ private:
 
 	TWeakObjectPtr<UHalloramaWorldStateSubsystem> WorldStateOverride;
 	TWeakObjectPtr<UHalloramaFogControllerComponent> FogControllerPtr;
+	TWeakObjectPtr<UHalloramaSkyWarpSubsystem> SkyWarpPtr;
 	TSharedPtr<FHalloramaTraceLogger> TraceLogger;
 };

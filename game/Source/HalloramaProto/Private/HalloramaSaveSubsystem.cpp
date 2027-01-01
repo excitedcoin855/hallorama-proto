@@ -1,6 +1,7 @@
 #include "HalloramaSaveSubsystem.h"
 #include "HalloramaWorldStateSubsystem.h"
 #include "HalloramaFogControllerComponent.h"
+#include "HalloramaSkyWarpSubsystem.h"
 #include "HalloramaTraceLogger.h"
 #include "HalloramaProtoModule.h"
 #include "Dom/JsonObject.h"
@@ -52,6 +53,11 @@ void UHalloramaSaveSubsystem::SetWorldStateOverride(UHalloramaWorldStateSubsyste
 void UHalloramaSaveSubsystem::SetFogController(UHalloramaFogControllerComponent* InFogController)
 {
 	FogControllerPtr = InFogController;
+}
+
+void UHalloramaSaveSubsystem::SetSkyWarpSubsystem(UHalloramaSkyWarpSubsystem* InSkyWarp)
+{
+	SkyWarpPtr = InSkyWarp;
 }
 
 void UHalloramaSaveSubsystem::SetTraceLogger(TSharedPtr<FHalloramaTraceLogger> InLogger)
@@ -161,16 +167,45 @@ bool UHalloramaSaveSubsystem::SaveQuickRing(
 	}
 
 	const int32 Slot = FMath::Clamp(NextRingSlot, 0, RingSlotCount - 1);
+	FString EffectiveDistrict = CurrentDistrictId;
+	FVector EffectiveLocation = Location;
+	FRotator EffectiveRotation = Rotation;
+
+	// Mid-warp quicksave clamping: never reject — clamp to pre-warp district/transform and log.
+	UHalloramaSkyWarpSubsystem* SkyWarp = SkyWarpPtr.Get();
+	if (!SkyWarp)
+	{
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			SkyWarp = GI->GetSubsystem<UHalloramaSkyWarpSubsystem>();
+		}
+	}
+	if (SkyWarp && SkyWarp->IsWarping())
+	{
+		EffectiveDistrict = SkyWarp->GetPreWarpDistrictId();
+		EffectiveLocation = SkyWarp->GetPreWarpLocation();
+		EffectiveRotation = SkyWarp->GetPreWarpRotation();
+		if (!TraceLogger.IsValid())
+		{
+			TraceLogger = FHalloramaTraceLogger::GetDefault();
+		}
+		TSharedPtr<FJsonObject> ClampPayload = MakeShared<FJsonObject>();
+		ClampPayload->SetStringField(TEXT("clamped_district_id"), EffectiveDistrict);
+		ClampPayload->SetStringField(TEXT("target_district_id"), SkyWarp->GetTargetDistrictId());
+		ClampPayload->SetNumberField(TEXT("slot_index"), Slot);
+		TraceLogger->LogEvent(TEXT("save_clamped_mid_warp"), ClampPayload);
+	}
+
 	FHalloramaSaveMetadata Meta;
 	Meta.SaveId = GenerateSaveId(FString::Printf(TEXT("qs_ring_%d"), Slot));
 	Meta.SaveType = TEXT("quick_ring");
 	Meta.SlotIndex = Slot;
 	Meta.ParentSaveId = LastSaveId;
 	Meta.FogMood = GetCurrentFogMood();
-	Meta.DistrictId = CurrentDistrictId;
+	Meta.DistrictId = EffectiveDistrict;
 	Meta.TimestampUtc = HalloramaStringUtil::GetUtcIso8601();
-	Meta.Location = Location;
-	Meta.Rotation = Rotation;
+	Meta.Location = EffectiveLocation;
+	Meta.Rotation = EffectiveRotation;
 	Meta.ActiveTimers = ActiveTimers;
 	Meta.DeltaWorldState = WS->ExportDeltaState();
 
