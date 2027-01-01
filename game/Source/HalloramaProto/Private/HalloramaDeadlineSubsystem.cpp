@@ -184,15 +184,20 @@ void UHalloramaDeadlineSubsystem::SnapshotLiveRemaining(FHalloramaActiveDeadline
 void UHalloramaDeadlineSubsystem::ScheduleOrClearTimer(FHalloramaActiveDeadlineState& State)
 {
 	const FHalloramaDeadlineDefinition* Def = Definitions.Find(State.DeadlineId);
+	if (!Def)
+	{
+		return;
+	}
+	State.bPaused = ShouldBePaused(*Def);
+
 	UWorld* World = GetWorld();
-	if (!Def || !World)
+	if (!World)
 	{
 		return;
 	}
 	FTimerManager& TM = World->GetTimerManager();
 	TM.ClearTimer(State.ExpiryTimerHandle);
 
-	State.bPaused = ShouldBePaused(*Def);
 	if (State.bPaused || State.RemainingSec <= 0.0)
 	{
 		return;

@@ -4,6 +4,7 @@
 #include "HalloramaFogControllerComponent.h"
 #include "HalloramaSkyWarpSubsystem.h"
 #include "HalloramaDeadlineSubsystem.h"
+#include "HalloramaCutsceneSubsystem.h"
 #include "HalloramaTraceLogger.h"
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
@@ -34,7 +35,8 @@ bool FHalloramaDevCommandRouter::Execute(
 	FString& OutMessage,
 	TSharedPtr<FHalloramaTraceLogger> TraceLogger,
 	UHalloramaSkyWarpSubsystem* SkyWarp,
-	UHalloramaDeadlineSubsystem* Deadlines
+	UHalloramaDeadlineSubsystem* Deadlines,
+	UHalloramaCutsceneSubsystem* Cutscenes
 )
 {
 	const FString Trimmed = CommandLine.TrimStartAndEnd();
@@ -299,6 +301,60 @@ bool FHalloramaDevCommandRouter::Execute(
 			const EHalloramaSetResult Res = WorldState->SetVar(TEXT("SV"), 1, TEXT("aria_rescued_in_time"));
 			const bool bOk = (Res == EHalloramaSetResult::Ok || Res == EHalloramaSetResult::NoChange);
 			OutMessage = FString::Printf(TEXT("rescue -> SV=%u (%s)"), WorldState->GetVar(TEXT("SV")), *HalloramaStringUtil::SetResultToString(Res));
+			LogDevCmd(TraceLogger, Trimmed, bOk, OutMessage);
+			return bOk;
+		}
+	}
+
+	if (Verb == TEXT("playcutscene") || Verb == TEXT("advancecutscene") || Verb == TEXT("stopcutscene"))
+	{
+		if (!Cutscenes && SaveSubsystem)
+		{
+			if (UGameInstance* GI = SaveSubsystem->GetGameInstance())
+			{
+				Cutscenes = GI->GetSubsystem<UHalloramaCutsceneSubsystem>();
+			}
+		}
+		if (!Cutscenes)
+		{
+			OutMessage = TEXT("CutsceneSubsystem unavailable");
+			LogDevCmd(TraceLogger, Trimmed, false, OutMessage);
+			return false;
+		}
+		if (Verb == TEXT("playcutscene"))
+		{
+			if (Tokens.Num() < 2)
+			{
+				OutMessage = TEXT("Usage: playcutscene <cutscene_id>");
+				LogDevCmd(TraceLogger, Trimmed, false, OutMessage);
+				return false;
+			}
+			FString Err;
+			const bool bOk = Cutscenes->PlayCutscene(Tokens[1], Err);
+			OutMessage = bOk ? FString::Printf(TEXT("playing %s"), *Tokens[1]) : Err;
+			LogDevCmd(TraceLogger, Trimmed, bOk, OutMessage);
+			return bOk;
+		}
+		if (Verb == TEXT("advancecutscene"))
+		{
+			if (Tokens.Num() < 2)
+			{
+				OutMessage = TEXT("Usage: advancecutscene <sec>");
+				LogDevCmd(TraceLogger, Trimmed, false, OutMessage);
+				return false;
+			}
+			FString Err;
+			const double Sec = FCString::Atod(*Tokens[1]);
+			const bool bOk = Cutscenes->AdvanceCutscene(Sec, Err);
+			OutMessage = bOk ? FString::Printf(TEXT("cursor=%.2fs playing=%s ducked=%s"),
+				Cutscenes->GetCursorSec(), Cutscenes->IsPlaying() ? TEXT("true") : TEXT("false"), Cutscenes->IsMusicDucked() ? TEXT("true") : TEXT("false")) : Err;
+			LogDevCmd(TraceLogger, Trimmed, bOk, OutMessage);
+			return bOk;
+		}
+		if (Verb == TEXT("stopcutscene"))
+		{
+			const bool bOk = Cutscenes->StopCutscene(TEXT("dev_bar_stop"));
+			OutMessage = bOk ? FString::Printf(TEXT("stopped (end=%s)"), *Cutscenes->GetLastMusicEndBehavior()) : TEXT("no active cutscene");
 			LogDevCmd(TraceLogger, Trimmed, bOk, OutMessage);
 			return bOk;
 		}

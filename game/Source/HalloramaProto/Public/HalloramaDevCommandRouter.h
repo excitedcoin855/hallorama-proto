@@ -7,6 +7,7 @@ class UHalloramaSaveSubsystem;
 class UHalloramaFogControllerComponent;
 class UHalloramaSkyWarpSubsystem;
 class UHalloramaDeadlineSubsystem;
+class UHalloramaCutsceneSubsystem;
 class FHalloramaTraceLogger;
 
 /**
@@ -23,6 +24,9 @@ class FHalloramaTraceLogger;
  *   difficulty <normal|relaxed|nofail>
  *   cutscene <on|off>
  *   rescue
+ *   playcutscene <cutscene_id>
+ *   advancecutscene <sec>
+ *   stopcutscene
  *   quicksave
  *   quickload <0..4>
  *   anchor <anchor_id> [label]
@@ -41,6 +45,7 @@ public:
 		FString& OutMessage,
 		TSharedPtr<FHalloramaTraceLogger> TraceLogger = nullptr,
 		UHalloramaSkyWarpSubsystem* SkyWarp = nullptr,
-		UHalloramaDeadlineSubsystem* Deadlines = nullptr
+		UHalloramaDeadlineSubsystem* Deadlines = nullptr,
+		UHalloramaCutsceneSubsystem* Cutscenes = nullptr
 	);
 };
