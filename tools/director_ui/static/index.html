@@ -3,132 +3,57 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Hallorama — Director Studio</title>
+  <title>Hallorama Studio v3 — Live LED Box &amp; Wire Console</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <header>
+  <header class="studio-header">
     <div class="header-left">
-      <h1>Hallorama Director Studio</h1>
-      <nav class="studio-tabs">
-        <button data-tab="entities" class="nav-tab active">1. Entity Shelf</button>
-        <button data-tab="missions" class="nav-tab">2. Mission Wire Board</button>
-        <button data-tab="cutscenes" class="nav-tab">3. Cutscene Studio (T_cs)</button>
-      </nav>
+      <h1>Hallorama Studio v3</h1>
       <span id="validation-badge" class="badge">Checking...</span>
+      <span id="ai-status-pill" class="badge muted-bg">VRAM: 12GB</span>
     </div>
+    <nav class="studio-tabs" aria-label="Studio Tabs">
+      <button data-tab="atlas" class="nav-tab active">1. World Atlas</button>
+      <button data-tab="canvas" class="nav-tab">2. Box &amp; Wire</button>
+      <button data-tab="cutscenes" class="nav-tab">3. Cutscene &amp; Rec</button>
+      <button data-tab="destruction" class="nav-tab">4. Destruction</button>
+      <button data-tab="entities" class="nav-tab">5. Entities &amp; Vault</button>
+      <button data-tab="placement" class="nav-tab">6. Placement &amp; Anim</button>
+      <button data-tab="authoring" class="nav-tab">7. Story / GAS / AI</button>
+    </nav>
     <div class="header-actions">
-      <button id="btn-run-chaos" class="secondary">Run Chaos Bot</button>
       <button id="btn-sync-ue" class="primary">Push to UE</button>
     </div>
   </header>
 
-  <!-- TAB 1: ENTITY SHELF -->
-  <main id="tab-entities" class="tab-view active">
-    <aside class="panel">
-      <h2>Entities (<code>data/entities/</code>)</h2>
-      <ul id="entity-list"></ul>
-      <hr />
-      <h2>Staging Queue (<code>inbox/</code>)</h2>
-      <ul id="inbox-list"></ul>
-    </aside>
+  <!-- Persistent Live WorldState & Decision Anchor Simulator Bar -->
+  <section id="sim-bar" class="sim-bar" aria-label="Live WorldState Simulator"></section>
 
-    <section class="panel viewer-panel">
-      <div class="viewer-header">
-        <h2 id="selected-title">Select an entity</h2>
-        <div id="state-tabs" class="tabs">
-          <button data-state="Intact_0" class="tab active">Intact_0</button>
-          <button data-state="Taken_1" class="tab">Taken_1</button>
-          <button data-state="Broken_2" class="tab">Broken_2</button>
-        </div>
-      </div>
+  <!-- Global toast -->
+  <div id="global-toast" class="toast" hidden></div>
 
-      <div id="preview-box" class="preview-box">
-        <img id="texture-preview" alt="State texture preview" />
-        <div id="preview-fallback" class="fallback-meta">
-          <div class="fallback-title">Offline Preview Mode</div>
-          <div id="mesh-meta">Select an entity state to inspect normalized .glb &amp; PNG paths.</div>
-        </div>
-      </div>
+  <!-- TAB 1: World Atlas & Butterfly Inspector + Quick Scaffold -->
+  <main id="tab-atlas" class="tab-view active two-col-wide"></main>
 
-      <div id="entity-meta" class="meta-grid"></div>
-    </section>
+  <!-- TAB 2: Main Gameplay Menu (LED Box & Wire Canvas) -->
+  <main id="tab-canvas" class="tab-view single-col"></main>
 
-    <aside class="panel editor-panel">
-      <h2>Safe Metadata &amp; <code>material_params</code></h2>
-      <label>Display Name <input id="edit-display-name" type="text" /></label>
-      <label>Tags (comma-separated) <input id="edit-tags" type="text" /></label>
-      <label>Notes <textarea id="edit-notes" rows="2"></textarea></label>
-      <label>State <code>material_params</code> (JSON)
-        <textarea id="edit-mat-params" rows="6"></textarea>
-      </label>
-      <div class="checkbox-row">
-        <label><input id="edit-visible" type="checkbox" /> Visible</label>
-        <label><input id="edit-collision" type="checkbox" /> Collision</label>
-      </div>
-      <button id="btn-save" class="primary">Save JSON &amp; Validate</button>
-      <pre id="status-log" class="status-log">Ready.</pre>
-    </aside>
-  </main>
+  <!-- TAB 3: Cutscene & Live Recorder Studio -->
+  <main id="tab-cutscenes" class="tab-view two-col-wide"></main>
 
-  <!-- TAB 2: MISSION WIRE BOARD -->
-  <main id="tab-missions" class="tab-view two-col">
-    <section class="panel">
-      <div class="viewer-header">
-        <h2>Mission &amp; Trigger Wire Board</h2>
-        <select id="mission-select"></select>
-      </div>
-      <div id="mission-flow" class="wire-flow"></div>
-      <hr />
-      <h2>Districts &amp; Fog Overrides (<code>GET /api/districts</code>)</h2>
-      <div id="districts-strip" class="district-grid"></div>
-      <hr />
-      <h2>Quick Scaffold (<code>POST /api/scaffold</code>)</h2>
-      <div class="btn-row">
-        <select id="scaffold-kind">
-          <option value="entity">entity</option>
-          <option value="mission">mission</option>
-          <option value="cutscene">cutscene</option>
-          <option value="district">district</option>
-        </select>
-        <input id="scaffold-params" type="text" placeholder='{"id":"D04.Beacon.01","name":"Beacon","district":"D04"}' style="flex:1" />
-        <button id="btn-scaffold" class="secondary">Validate &amp; Create</button>
-      </div>
-      <pre id="scaffold-status" class="status-log">Ready.</pre>
-    </section>
+  <!-- TAB 4: Destruction & VFX Rules -->
+  <main id="tab-destruction" class="tab-view two-col"></main>
 
-    <aside class="panel">
-      <h2>Mission JSON Editor (Atomic Validated)</h2>
-      <textarea id="mission-json-editor" rows="18"></textarea>
-      <div class="btn-row">
-        <button id="btn-save-mission" class="primary">Save Mission</button>
-        <button id="btn-chaos-inline" class="secondary">Run Chaos Bot (200)</button>
-      </div>
-      <pre id="mission-status" class="status-log">Ready.</pre>
-    </aside>
-  </main>
+  <!-- TAB 5: Entity Manager + Zero-Copy Vault + Inbox Ingest -->
+  <main id="tab-entities" class="tab-view three-col"></main>
 
-  <!-- TAB 3: MASTER-CLOCK CUTSCENE STUDIO -->
-  <main id="tab-cutscenes" class="tab-view two-col">
-    <section class="panel">
-      <div class="viewer-header">
-        <h2>Master-Clock Cutscene Strip (<code>0.0s &rarr; T_cs</code>)</h2>
-        <div class="header-actions">
-          <select id="cutscene-select"></select>
-          <span id="fade-badge" class="badge ok">Fade OK</span>
-        </div>
-      </div>
-      <div id="cutscene-timeline" class="timeline-wrap"></div>
-    </section>
+  <!-- TAB 6: Placement & Animation Composer -->
+  <main id="tab-placement" class="tab-view two-col"></main>
 
-    <aside class="panel">
-      <h2>Cutscene JSON Editor (Atomic Validated)</h2>
-      <textarea id="cutscene-json-editor" rows="20"></textarea>
-      <button id="btn-save-cutscene" class="primary">Save Cutscene</button>
-      <pre id="cutscene-status" class="status-log">Ready.</pre>
-    </aside>
-  </main>
+  <!-- TAB 7: Story Bible, Dialogue Trees, GAS Abilities, StateTree AI & Broker Queue -->
+  <main id="tab-authoring" class="tab-view two-col-wide"></main>
 
-  <script src="/static/app.js"></script>
+  <script type="module" src="/static/js/main.js"></script>
 </body>
 </html>

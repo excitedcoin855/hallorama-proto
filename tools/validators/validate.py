@@ -667,13 +667,13 @@ def validate_data_dir(
         for path, doc in loaded["entities"]:
             label = str(path)
             bid = doc.get("behavior_id")
-            if isinstance(bid, str) and behavior_ids and bid not in behavior_ids:
+            if isinstance(bid, str) and bid not in behavior_ids:
                 errors.append(f"{label}: behavior_id references unknown '{bid}'")
             for drid in doc.get("destruction_rule_ids", []) if isinstance(doc.get("destruction_rule_ids"), list) else []:
-                if destruction_ids and drid not in destruction_ids:
+                if drid not in destruction_ids:
                     errors.append(f"{label}: destruction_rule_ids references unknown '{drid}'")
             for aref in doc.get("animation_refs", []) if isinstance(doc.get("animation_refs"), list) else []:
-                if anim_seq_ids and aref not in anim_seq_ids:
+                if aref not in anim_seq_ids:
                     errors.append(f"{label}: animation_refs references unknown '{aref}'")
 
         for path, doc in loaded_v2["completion_gates"]:
