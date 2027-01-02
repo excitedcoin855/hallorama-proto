@@ -82,6 +82,19 @@
       <hr />
       <h2>Districts &amp; Fog Overrides (<code>GET /api/districts</code>)</h2>
       <div id="districts-strip" class="district-grid"></div>
+      <hr />
+      <h2>Quick Scaffold (<code>POST /api/scaffold</code>)</h2>
+      <div class="btn-row">
+        <select id="scaffold-kind">
+          <option value="entity">entity</option>
+          <option value="mission">mission</option>
+          <option value="cutscene">cutscene</option>
+          <option value="district">district</option>
+        </select>
+        <input id="scaffold-params" type="text" placeholder='{"id":"D04.Beacon.01","name":"Beacon","district":"D04"}' style="flex:1" />
+        <button id="btn-scaffold" class="secondary">Validate &amp; Create</button>
+      </div>
+      <pre id="scaffold-status" class="status-log">Ready.</pre>
     </section>
 
     <aside class="panel">

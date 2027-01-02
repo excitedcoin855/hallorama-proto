@@ -29,7 +29,9 @@
     "D12.AriaRescue"
   ],
   "connected_districts": [
-    "D01"
+    "D01",
+    "D08",
+    "D11"
   ],
   "warp_entry_points": [
     {

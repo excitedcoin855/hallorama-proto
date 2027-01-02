@@ -1,0 +1,36 @@
+{
+  "schema_type": "district",
+  "schema_version": "1.0.0",
+  "district_id": "D11",
+  "display_name": "Lantern Steps",
+  "biome_tag": "quiet_shrine",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_map_path": "/Game/Maps/L_D11_LanternSteps",
+  "fog_mood": "calm_mist",
+  "fog_overrides": [
+    {
+      "condition": { "var": "SV", "op": "==", "value": 2 },
+      "fog_mood": "storm_amber"
+    },
+    {
+      "condition": { "var": "LA", "op": "==", "value": 2 },
+      "fog_mood": "echo_corrupt"
+    }
+  ],
+  "atmosphere": {
+    "fog_density": 0.046,
+    "fog_color_hex": "#364654",
+    "volumetric_scattering": 2.6,
+    "sky_tint_hex": "#66798B",
+    "ambient_intensity": 0.58
+  },
+  "entities": [
+    "D01.SkyCatwalkStraight.01",
+    "D01.SkyCatwalkCorner.01",
+    "D01.SkyCatwalkRamp.01"
+  ],
+  "connected_districts": ["D09", "D10", "D12"],
+  "warp_entry_points": [
+    { "entry_id": "lantern_pad_01", "location": [0.0, 0.0, 100.0] }
+  ]
+}

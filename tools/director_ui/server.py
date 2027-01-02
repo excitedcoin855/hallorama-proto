@@ -28,6 +28,7 @@ from tools.ingest.config import (
     REPO_ROOT,
 )
 from tools.ingest.pipeline import ingest_single_inbox_drop
+from tools.scaffold.builders import ScaffoldError, dispatch_scaffold
 from tools.validators.chaos_bot import run_chaos_bot
 from tools.validators.validate import validate_data_dir
 
@@ -279,6 +280,19 @@ def create_app() -> FastAPI:
             "chaos_stats": chaos_stats,
             "chaos_errors": chaos_errors,
         }
+
+    # --- Scaffold (strict allowlisted kinds + staging validation) ---
+    @app.post("/api/scaffold", status_code=201)
+    def scaffold_document(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        kind = str(payload.get("kind", ""))
+        params = payload.get("params")
+        dry_run = bool(payload.get("dry_run", False))
+        if not isinstance(params, dict):
+            raise HTTPException(status_code=422, detail="params must be an object")
+        try:
+            return dispatch_scaffold(kind, params, data_dir=DATA_DIR, dry_run=dry_run)
+        except ScaffoldError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     # --- Staging / Ingest / UE Sync ---
     @app.get("/api/inbox")

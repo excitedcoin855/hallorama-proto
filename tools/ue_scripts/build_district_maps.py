@@ -1,12 +1,35 @@
-"""Build OFPA floating sky district maps L_D01_Foundry and L_D12_Spire from data/districts/*.json.
+"""Build/verify OFPA floating sky district maps from data/districts/*.json.
 
-Compatible with UE 5.8 bundled Python 3.11.8.
+LFS-lock-safe: skips read-only locked maps (`skipped_locked_readonly`) and, unless
+`--force-overwrite` is passed, skips already-built maps that have an existing
+`__ExternalActors__/Maps/<MapName>/` folder (`skipped_existing`).
+
+Usage (UE 5.8 headless Python 3.11.8):
+    UnrealEditor-Cmd.exe HalloramaProto.uproject -ExecutePythonScript=build_district_maps.py -- --all
+    UnrealEditor-Cmd.exe HalloramaProto.uproject -ExecutePythonScript=build_district_maps.py -- --districts D04 D08
 """
 
+import argparse
 import json
+import math
 import os
+import sys
 
 import unreal
+
+DEFAULT_PLACEMENTS = {
+    "D01": [
+        ("D01.PowerCore.01", (250, 0, 0)),
+        ("D01.Watchtower.02", (-350, 500, 0)),
+        ("D01.SkyCatwalkStraight.01", (0, 800, 180)),
+        ("D01.SkyCatwalkCorner.01", (500, 800, 180)),
+        ("D01.SkyCatwalkRamp.01", (-500, 800, 80)),
+    ],
+    "D12": [
+        ("D12.SkyGate.01", (400, 0, 0)),
+        ("D12.AriaRescue", (750, 0, 0)),
+    ],
+}
 
 
 def _repo_root():
@@ -25,6 +48,38 @@ def _hex_to_linear(hex_str):
     g = int(h[2:4], 16) / 255.0
     b = int(h[4:6], 16) / 255.0
     return unreal.LinearColor(r ** 2.2, g ** 2.2, b ** 2.2, 1.0)
+
+
+def _map_disk_paths(repo_root, map_path):
+    rel_parts = map_path.removeprefix("/Game/").split("/")
+    umap_disk = os.path.join(repo_root, "game", "Content", *rel_parts) + ".umap"
+    ext_dir = os.path.join(repo_root, "game", "Content", "__ExternalActors__", *rel_parts)
+    return umap_disk, ext_dir
+
+
+def _count_files(directory):
+    total = 0
+    if not os.path.isdir(directory):
+        return 0
+    for _, _, files in os.walk(directory):
+        total += len(files)
+    return total
+
+
+def _default_placements_for(dist_doc):
+    did = dist_doc["district_id"]
+    if did in DEFAULT_PLACEMENTS:
+        return [(eid, unreal.Vector(float(x), float(y), float(z))) for eid, (x, y, z) in DEFAULT_PLACEMENTS[did]]
+    ent_ids = list(dist_doc.get("entities") or [])
+    placements = []
+    radius = 450.0
+    for idx, eid in enumerate(ent_ids):
+        angle = (2.0 * math.pi * idx) / max(1, len(ent_ids))
+        x = round(math.cos(angle) * radius, 1)
+        y = round(math.sin(angle) * radius, 1)
+        z = 120.0 if "Catwalk" in eid else 0.0
+        placements.append((eid, unreal.Vector(x, y, z)))
+    return placements
 
 
 def _spawn_entity_actor(actor_sub, entity_doc, loc):
@@ -56,9 +111,23 @@ def _spawn_entity_actor(actor_sub, entity_doc, loc):
     return act
 
 
-def _build_district(dist_doc, entities_by_id, placements):
+def _build_or_skip_district(repo_root, dist_doc, entities_by_id, force_overwrite=False):
     did = dist_doc["district_id"]
     map_path = dist_doc["ue_map_path"]
+    umap_disk, ext_dir = _map_disk_paths(repo_root, map_path)
+
+    if os.path.exists(umap_disk) and not os.access(umap_disk, os.W_OK) and not force_overwrite:
+        exists_in_reg = unreal.EditorAssetLibrary.does_asset_exist(map_path)
+        ext_count = _count_files(ext_dir)
+        unreal.log(f"[HALLORAMA] skipped_locked_readonly {map_path} (exists={exists_in_reg}, ext_actors={ext_count})")
+        return {"district_id": did, "map_path": map_path, "status": "skipped_locked_readonly", "external_actors": ext_count}
+
+    if os.path.exists(umap_disk) and _count_files(ext_dir) > 0 and not force_overwrite:
+        exists_in_reg = unreal.EditorAssetLibrary.does_asset_exist(map_path)
+        ext_count = _count_files(ext_dir)
+        unreal.log(f"[HALLORAMA] skipped_existing {map_path} (exists={exists_in_reg}, ext_actors={ext_count})")
+        return {"district_id": did, "map_path": map_path, "status": "skipped_existing", "external_actors": ext_count}
+
     map_dir = map_path.rsplit("/", 1)[0]
     if not unreal.EditorAssetLibrary.does_directory_exist(map_dir):
         unreal.EditorAssetLibrary.make_directory(map_dir)
@@ -96,14 +165,12 @@ def _build_district(dist_doc, entities_by_id, placements):
             fog_comp.set_volumetric_fog(True)
             fog_comp.set_editor_property("fog_inscattering_luminance", _hex_to_linear(atm["fog_color_hex"]))
 
-    # Warp entry pad
     entry = (dist_doc.get("warp_entry_points") or [{"entry_id": "default", "location": [0, 0, 100]}])[0]
     ex, ey, ez = entry["location"]
     ps = actor_sub.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(float(ex), float(ey), float(ez)))
     if ps:
         ps.set_actor_label(f"{did}_{entry['entry_id']}")
 
-    # Floating district deck slab
     cube_mesh = _load_or_none("/Engine/BasicShapes/Cube")
     mi_taken = _load_or_none("/Game/Materials/Instances/MI_Hallorama_Test_Taken")
     deck = actor_sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, -50))
@@ -114,18 +181,32 @@ def _build_district(dist_doc, entities_by_id, placements):
         if mi_taken:
             deck.static_mesh_component.set_material(0, mi_taken)
 
-    # Spawn bound AHalloramaEntityActor instances
-    for eid, loc in placements:
+    for eid, loc in _default_placements_for(dist_doc):
         if eid in entities_by_id:
             _spawn_entity_actor(actor_sub, entities_by_id[eid], loc)
 
     level_sub.save_current_level()
     unreal.EditorAssetLibrary.save_asset(map_path, only_if_is_dirty=False)
-    unreal.log(f"[HALLORAMA] Built OFPA district map {map_path}")
+    ext_count = _count_files(ext_dir)
+    unreal.log(f"[HALLORAMA] Built OFPA district map {map_path} (ext_actors={ext_count})")
+    return {"district_id": did, "map_path": map_path, "status": "built", "external_actors": ext_count}
+
+
+def _parse_args():
+    raw_argv = sys.argv[1:]
+    if "--" in raw_argv:
+        raw_argv = raw_argv[raw_argv.index("--") + 1:]
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--districts", nargs="*", default=None)
+    parser.add_argument("--all", action="store_true")
+    parser.add_argument("--force-overwrite", action="store_true")
+    return parser.parse_args(raw_argv)
 
 
 def main():
+    args = _parse_args()
     repo_root = _repo_root()
+
     entities_by_id = {}
     ent_dir = os.path.join(repo_root, "data", "entities")
     for fname in sorted(os.listdir(ent_dir)):
@@ -142,25 +223,32 @@ def main():
                 doc = json.load(fh)
                 districts[doc["district_id"]] = doc
 
-    _build_district(
-        districts["D01"],
-        entities_by_id,
-        [
-            ("D01.PowerCore.01", unreal.Vector(250, 0, 0)),
-            ("D01.Watchtower.02", unreal.Vector(-350, 500, 0)),
-            ("D01.SkyCatwalkStraight.01", unreal.Vector(0, 800, 180)),
-            ("D01.SkyCatwalkCorner.01", unreal.Vector(500, 800, 180)),
-            ("D01.SkyCatwalkRamp.01", unreal.Vector(-500, 800, 80)),
-        ],
-    )
-    _build_district(
-        districts["D12"],
-        entities_by_id,
-        [
-            ("D12.SkyGate.01", unreal.Vector(400, 0, 0)),
-            ("D12.AriaRescue", unreal.Vector(750, 0, 0)),
-        ],
-    )
+    if args.all or not args.districts:
+        target_ids = sorted(districts.keys())
+    else:
+        target_ids = [d.upper() for d in args.districts]
+
+    results = []
+    for did in target_ids:
+        if did not in districts:
+            raise RuntimeError(f"Unknown district_id requested: {did}")
+        results.append(
+            _build_or_skip_district(repo_root, districts[did], entities_by_id, force_overwrite=args.force_overwrite)
+        )
+
+    summary = {
+        "total": len(results),
+        "built": sum(1 for r in results if r["status"] == "built"),
+        "skipped_existing": sum(1 for r in results if r["status"] == "skipped_existing"),
+        "skipped_locked_readonly": sum(1 for r in results if r["status"] == "skipped_locked_readonly"),
+        "districts": results,
+    }
+    report_dir = os.path.join(repo_root, "game", "Saved", "Logs")
+    os.makedirs(report_dir, exist_ok=True)
+    report_path = os.path.join(report_dir, "district_map_build_report.json")
+    with open(report_path, "w", encoding="utf-8") as fh:
+        json.dump(summary, fh, indent=2)
+    unreal.log(f"[HALLORAMA] District build report written: {report_path}")
 
 
 if __name__ == "__main__":

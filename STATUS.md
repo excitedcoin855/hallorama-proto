@@ -7,15 +7,15 @@
 | **Phase 2** | `inbox/` AI Auto-Ingest via Blender `bpy` + `Pillow`, 3-State Sync, Entity Shelf UI & Sky-Warp Fog Sandbox | `Tested` | Generator -> `inbox/` (13 files) -> Blender+Pillow ingest (6 GLBs, 7 PNGs), UBT `24/24`, UE sync (`4 synced, 3 skipped_missing_source`), OFPA (`9` external actors), `Hallorama.Phase1+Phase2` `9/9`, `validate data` OK, `pytest` `40/40` |
 | **Phase 3** | 2-District Vertical Slice (`D01`->`D12`), `T_m` Rescue Loop & Chaos Bot | `Tested` | `phase3-batch` ingest (9 GLBs, 11 PNGs), UBT `20/20`, UE sync (`synced=7, skipped=0`), OFPA (`L_D01_Foundry`: 10, `L_D12_Spire`: 7), `Hallorama.Phase1+Phase2+Phase3` `12/12`, `chaos_bot` 1,000 runs OK, `validate data` OK, `pytest` `46/46` |
 | **Phase 4** | Mission Wire Board & Master-Clock Cutscene Studio UI (`T_cs`) | `Tested` | UBT `12/12` + `4/4` ok, `Hallorama.Phase1–Phase4` `15/15` ok, 3-tab Director Studio + staging-validated API, `chaos_bot` 1,000 runs OK, `validate data` OK, `pytest` `50/50` |
-| **Phase 5** | Multi-District Scaling (`D01`–`D12`) | `Planned` | All 12 districts validated, fog/streaming perf budgets met |
+| **Phase 5** | Multi-District Scaling (`D01`–`D12`) | `Tested` | UBT Editor `17/17` + Game `29/29` ok, `build_district_maps.py --all` (`10 built, 2 skipped_locked_readonly`), 12 OFPA district folders (`3.19 MB` total LFS), `Hallorama.Phase1–Phase5` `18/18` ok, `chaos_bot` `2,000` runs OK (`0.68s`), `validate data` OK (`districts=12`), `pytest` `56/56` |
 
 ## Current Focus
-- Phase 4 verified on `feat/phase4-director-studio-ui` (ready for audit & commit; do not commit yet):
-  - `assets/audio/` intentionally kept empty (audio/ducking verified via delegates and `logs/runtime.jsonl`).
-  - `data/cutscenes/cs_d12_aria_outcome.json` kept clean (`world_var_triggers` and `Stop`/`Fade_Out` end behaviors tested with temp JSON fixtures).
-  - Chronological event queue in `UHalloramaCutsceneSubsystem::AdvanceCutscene` ensures `face_anim` (`1.75s`) fires before dialogue (`2.0s`) even across large step jumps, auto-duck releases when dialogue ends, and cutscenes auto-complete at `duration_sec`.
-  - Staging-copy schema/cross-file validation added to `PUT /api/missions/{id}` and `PUT /api/cutscenes/{id}` with mismatched-ID rejection (`422`).
-  - 3-tab offline-safe Director Studio UI (`Entity Shelf` | `Mission Wire Board` + Districts strip | `Cutscene Studio (T_cs)`).
+- Phase 5 verified on `feat/phase5-multi-district-scaling` (ready for audit & commit; do not commit yet):
+  - All 12 districts (`D01`–`D12`) wired in a strongly connected Sky-Warp graph reusing shared modular kit binaries (0 new `.glb`/`.png` added; total repo LFS `3.19 MB`).
+  - Last-match wins `fog_overrides` precedence synchronized between `UHalloramaFogControllerComponent` and `tools/validators/chaos_bot.py` (`D04`, `D08`, `D11`, `D12` verified).
+  - Batch scaffolding CLI (`tools/scaffold/`) + `POST /api/scaffold` endpoint + Quick Scaffold UI panel added with staging validation, path-traversal rejection, and duplicate-ID `422` guards.
+  - Non-Editor Game target (`HalloramaProto Win64 Development`) compiled cleanly alongside `HalloramaProtoEditor`.
+  - Team onboarding docs (`README.md`, `CONTRIBUTING.md`) added; CI updated to 2,000-run Chaos Bot (`--max-elapsed-sec 10.0`).
 
 ## Frozen Constraints Checklist
 - [x] `.gitignore` preserved (`inbox/` ignored, `.pytest_cache/` added)

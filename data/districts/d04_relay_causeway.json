@@ -1,0 +1,37 @@
+{
+  "schema_type": "district",
+  "schema_version": "1.0.0",
+  "district_id": "D04",
+  "display_name": "Relay Causeway",
+  "biome_tag": "signal_span",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_map_path": "/Game/Maps/L_D04_RelayCauseway",
+  "fog_mood": "calm_mist",
+  "fog_overrides": [
+    {
+      "condition": { "var": "AC", "op": "==", "value": 2 },
+      "fog_mood": "calm_mist"
+    },
+    {
+      "condition": { "var": "AB", "op": "==", "value": 2 },
+      "fog_mood": "storm_amber"
+    }
+  ],
+  "atmosphere": {
+    "fog_density": 0.042,
+    "fog_color_hex": "#3B5266",
+    "volumetric_scattering": 2.2,
+    "sky_tint_hex": "#6C88A0",
+    "ambient_intensity": 0.68
+  },
+  "entities": [
+    "D01.SkyCatwalkStraight.01",
+    "D01.SkyCatwalkCorner.01",
+    "D01.SkyCatwalkRamp.01",
+    "D01.Watchtower.02"
+  ],
+  "connected_districts": ["D01", "D03", "D05", "D08"],
+  "warp_entry_points": [
+    { "entry_id": "causeway_pad_01", "location": [0.0, 0.0, 100.0] }
+  ]
+}

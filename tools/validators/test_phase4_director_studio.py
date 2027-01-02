@@ -14,7 +14,7 @@ def test_director_studio_districts_overview() -> None:
     res = client.get("/api/districts")
     assert res.status_code == 200
     ids = {d["district_id"] for d in res.json()["districts"]}
-    assert {"D01", "D12"}.issubset(ids)
+    assert ids == {f"D{i:02d}" for i in range(1, 13)}
 
 
 def test_director_studio_mission_roundtrip_and_422_rejections() -> None:

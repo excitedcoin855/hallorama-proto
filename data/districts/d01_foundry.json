@@ -25,6 +25,8 @@
     "D01.Watchtower.02"
   ],
   "connected_districts": [
+    "D02",
+    "D04",
     "D12"
   ],
   "warp_entry_points": [

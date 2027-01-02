@@ -28,7 +28,7 @@ def test_repo_data_validates_cleanly() -> None:
     assert errors == [], "\n".join(errors)
     assert counts["world_vars"] == 1
     assert counts["entities"] >= 4
-    assert counts["districts"] == 2
+    assert counts["districts"] == 12
     assert counts["missions"] == 1
     assert counts["cutscenes"] == 1
     assert counts["saves"] == 2

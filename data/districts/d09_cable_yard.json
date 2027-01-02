@@ -1,0 +1,32 @@
+{
+  "schema_type": "district",
+  "schema_version": "1.0.0",
+  "district_id": "D09",
+  "display_name": "Cable Yard",
+  "biome_tag": "steel_canopy",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_map_path": "/Game/Maps/L_D09_CableYard",
+  "fog_mood": "storm_amber",
+  "fog_overrides": [
+    {
+      "condition": { "var": "LA", "op": "==", "value": 1 },
+      "fog_mood": "calm_mist"
+    }
+  ],
+  "atmosphere": {
+    "fog_density": 0.056,
+    "fog_color_hex": "#543F2A",
+    "volumetric_scattering": 2.9,
+    "sky_tint_hex": "#7E674D",
+    "ambient_intensity": 0.54
+  },
+  "entities": [
+    "D01.SkyCatwalkStraight.01",
+    "D01.SkyCatwalkCorner.01",
+    "D01.SkyCatwalkRamp.01"
+  ],
+  "connected_districts": ["D06", "D08", "D11"],
+  "warp_entry_points": [
+    { "entry_id": "cable_pad_01", "location": [0.0, 0.0, 100.0] }
+  ]
+}

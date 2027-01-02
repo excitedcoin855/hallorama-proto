@@ -354,6 +354,30 @@ document.getElementById("btn-run-chaos").onclick = () =>
   runChaos(state.activeTab === "missions" ? "mission-status" : state.activeTab === "cutscenes" ? "cutscene-status" : "status-log");
 document.getElementById("btn-chaos-inline").onclick = () => runChaos("mission-status");
 
+const btnScaffold = document.getElementById("btn-scaffold");
+if (btnScaffold) {
+  btnScaffold.onclick = async () => {
+    const kind = document.getElementById("scaffold-kind").value;
+    let params;
+    try {
+      params = JSON.parse(document.getElementById("scaffold-params").value || "{}");
+    } catch (err) {
+      logEl("scaffold-status", `Invalid JSON params: ${err.message}`, true);
+      return;
+    }
+    const res = await fetch("/api/scaffold", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, params }),
+    });
+    const body = await res.json();
+    logEl("scaffold-status", JSON.stringify(body, null, 2), !res.ok);
+    if (res.ok) {
+      await Promise.all([loadEntities(), loadDistricts(), loadMissions(), loadCutscenes()]);
+    }
+  };
+}
+
 document.getElementById("btn-sync-ue").onclick = async () => {
   logStatus("Running headless UE entity sync...");
   const res = await fetch("/api/sync-ue", {

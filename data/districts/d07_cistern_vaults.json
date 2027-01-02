@@ -1,0 +1,32 @@
+{
+  "schema_type": "district",
+  "schema_version": "1.0.0",
+  "district_id": "D07",
+  "display_name": "Cistern Vaults",
+  "biome_tag": "subcloud_damp",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_map_path": "/Game/Maps/L_D07_CisternVaults",
+  "fog_mood": "calm_mist",
+  "fog_overrides": [
+    {
+      "condition": { "var": "SV", "op": "==", "value": 2 },
+      "fog_mood": "echo_corrupt"
+    }
+  ],
+  "atmosphere": {
+    "fog_density": 0.064,
+    "fog_color_hex": "#2B3D4A",
+    "volumetric_scattering": 2.4,
+    "sky_tint_hex": "#4E6878",
+    "ambient_intensity": 0.48
+  },
+  "entities": [
+    "D01.SkyCatwalkStraight.01",
+    "D01.SkyCatwalkCorner.01",
+    "D01.SkyCatwalkRamp.01"
+  ],
+  "connected_districts": ["D05", "D06", "D08", "D10"],
+  "warp_entry_points": [
+    { "entry_id": "cistern_pad_01", "location": [0.0, 0.0, 100.0] }
+  ]
+}
