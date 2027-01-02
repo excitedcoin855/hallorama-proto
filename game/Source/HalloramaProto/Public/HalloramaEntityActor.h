@@ -8,6 +8,7 @@ class UStaticMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
 class UHalloramaWorldStateSubsystem;
+class UHalloramaInteractableComponent;
 
 USTRUCT(BlueprintType)
 struct HALLORAMAPROTO_API FHalloramaEntityStateVisual
@@ -59,17 +60,31 @@ public:
 	uint8 GetCurrentAppliedState() const { return CurrentAppliedState; }
 	int32 GetSwapCount() const { return SwapCount; }
 	UStaticMeshComponent* GetMeshComponent() const { return MeshComponent; }
+	UHalloramaInteractableComponent* GetInteractableComponent() const { return InteractableComponent; }
+
+	/** Configures default vertical-slice interaction metadata by EntityId (no-op for props). */
+	UFUNCTION(BlueprintCallable, Category = "Hallorama")
+	void ConfigureDefaultInteraction();
 
 protected:
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void PostLoad() override;
+#if WITH_EDITOR
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+#endif
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	void ApplyPreviewVisualFromSlot(uint8 SlotIndex);
 	void HandleWorldVarChanged(FName VarKey, uint8 OldValue, uint8 NewValue, const FString& Reason);
 	void UnbindWorldState();
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hallorama", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UStaticMeshComponent> MeshComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hallorama", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UHalloramaInteractableComponent> InteractableComponent;
 
 	TWeakObjectPtr<UHalloramaWorldStateSubsystem> BoundWorldState;
 	FDelegateHandle SubscriptionHandle;

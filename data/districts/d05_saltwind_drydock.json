@@ -1,0 +1,32 @@
+{
+  "schema_type": "district",
+  "schema_version": "1.0.0",
+  "district_id": "D05",
+  "display_name": "Saltwind Drydock",
+  "biome_tag": "coastal_haze",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_map_path": "/Game/Maps/L_D05_SaltwindDrydock",
+  "fog_mood": "calm_mist",
+  "fog_overrides": [
+    {
+      "condition": { "var": "LA", "op": "==", "value": 2 },
+      "fog_mood": "echo_corrupt"
+    }
+  ],
+  "atmosphere": {
+    "fog_density": 0.048,
+    "fog_color_hex": "#465B6B",
+    "volumetric_scattering": 2.0,
+    "sky_tint_hex": "#7E96A6",
+    "ambient_intensity": 0.72
+  },
+  "entities": [
+    "D01.SkyCatwalkStraight.01",
+    "D01.SkyCatwalkCorner.01",
+    "D01.SkyCatwalkRamp.01"
+  ],
+  "connected_districts": ["D02", "D04", "D07"],
+  "warp_entry_points": [
+    { "entry_id": "drydock_pad_01", "location": [0.0, 0.0, 100.0] }
+  ]
+}

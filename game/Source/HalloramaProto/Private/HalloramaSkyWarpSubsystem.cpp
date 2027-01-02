@@ -5,14 +5,23 @@
 #include "HalloramaDeadlineSubsystem.h"
 #include "HalloramaDevBarSubsystem.h"
 #include "HalloramaTraceLogger.h"
+#include "HalloramaTypes.h"
 #include "Dom/JsonObject.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 void UHalloramaSkyWarpSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	TraceLogger = FHalloramaTraceLogger::GetDefault();
+	LoadDistrictMapPaths();
 }
 
 void UHalloramaSkyWarpSubsystem::Deinitialize()
@@ -20,9 +29,91 @@ void UHalloramaSkyWarpSubsystem::Deinitialize()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(WarpTimerHandle);
+		World->GetTimerManager().ClearTimer(CurtainFadeTimerHandle);
 	}
 	CurrentPhase = EHalloramaWarpPhase::Idle;
 	Super::Deinitialize();
+}
+
+bool UHalloramaSkyWarpSubsystem::IsLiveGameplayWorld()
+{
+	return !IsRunningCommandlet() && !IsRunningDedicatedServer() && GEngine && GEngine->GameViewport != nullptr;
+}
+
+void UHalloramaSkyWarpSubsystem::LoadDistrictMapPaths()
+{
+	DistrictMapPaths.Empty();
+	const FString DistrictsDir = HalloramaRepoPaths::GetDistrictsDir();
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *FPaths::Combine(DistrictsDir, TEXT("*.json")), true, false);
+	for (const FString& FileName : Files)
+	{
+		FString Raw;
+		if (!FFileHelper::LoadFileToString(Raw, *FPaths::Combine(DistrictsDir, FileName)))
+		{
+			continue;
+		}
+		TSharedPtr<FJsonObject> Root;
+		TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Raw);
+		if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
+		{
+			continue;
+		}
+		FString Did, MapPath;
+		if (Root->TryGetStringField(TEXT("district_id"), Did) && Root->TryGetStringField(TEXT("ue_map_path"), MapPath))
+		{
+			DistrictMapPaths.Add(Did, MapPath);
+		}
+	}
+}
+
+FString UHalloramaSkyWarpSubsystem::GetMapPathForDistrict(const FString& DistrictId) const
+{
+	if (const FString* Found = DistrictMapPaths.Find(DistrictId.ToUpper()))
+	{
+		return *Found;
+	}
+	return FString();
+}
+
+void UHalloramaSkyWarpSubsystem::PlayArrivalFadeIn()
+{
+	if (!IsLiveGameplayWorld())
+	{
+		CurtainAlpha = 0.0f;
+		OnWarpCurtainChanged.Broadcast(0.0f, EHalloramaWarpPhase::Idle);
+		return;
+	}
+	CurtainAlpha = 1.0f;
+	OnWarpCurtainChanged.Broadcast(CurtainAlpha, EHalloramaWarpPhase::WarpingIn);
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(
+			CurtainFadeTimerHandle,
+			this,
+			&UHalloramaSkyWarpSubsystem::HandleCurtainFadeStep,
+			0.04f,
+			true
+		);
+	}
+}
+
+void UHalloramaSkyWarpSubsystem::HandleCurtainFadeStep()
+{
+	CurtainAlpha = FMath::Max(0.0f, CurtainAlpha - 0.12f);
+	if (CurtainAlpha <= 0.0f)
+	{
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().ClearTimer(CurtainFadeTimerHandle);
+		}
+		CurrentPhase = EHalloramaWarpPhase::Idle;
+		OnWarpCurtainChanged.Broadcast(0.0f, EHalloramaWarpPhase::Idle);
+	}
+	else
+	{
+		OnWarpCurtainChanged.Broadcast(CurtainAlpha, EHalloramaWarpPhase::WarpingIn);
+	}
 }
 
 void UHalloramaSkyWarpSubsystem::SetDependenciesForTest(
@@ -192,6 +283,7 @@ void UHalloramaSkyWarpSubsystem::FinishWarp()
 		World->GetTimerManager().ClearTimer(WarpTimerHandle);
 	}
 	CurrentPhase = EHalloramaWarpPhase::Idle;
+	CurtainAlpha = 0.0f;
 	OnWarpCurtainChanged.Broadcast(0.0f, CurrentPhase);
 
 	if (TraceLogger.IsValid())
@@ -200,6 +292,18 @@ void UHalloramaSkyWarpSubsystem::FinishWarp()
 		Payload->SetStringField(TEXT("from_district"), PreWarpDistrictId);
 		Payload->SetStringField(TEXT("to_district"), TargetDistrictId);
 		TraceLogger->LogEvent(TEXT("sky_warp_completed"), Payload);
+	}
+
+	if (bOpenLevelOnComplete && IsLiveGameplayWorld())
+	{
+		const FString MapPath = GetMapPathForDistrict(TargetDistrictId);
+		if (!MapPath.IsEmpty())
+		{
+			if (UWorld* World = GetWorld())
+			{
+				UGameplayStatics::OpenLevel(World, FName(*MapPath));
+			}
+		}
 	}
 }
 

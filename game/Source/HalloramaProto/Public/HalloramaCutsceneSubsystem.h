@@ -2,11 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "TimerManager.h"
 #include "HalloramaTypes.h"
 #include "HalloramaCutsceneSubsystem.generated.h"
 
 class UHalloramaWorldStateSubsystem;
 class UHalloramaDeadlineSubsystem;
+class UAudioComponent;
 class FHalloramaTraceLogger;
 
 struct HALLORAMAPROTO_API FHalloramaCutsceneMusic
@@ -33,6 +35,7 @@ struct HALLORAMAPROTO_API FHalloramaDialogueCue
 	TArray<FString> RequiredEntities;
 	bool bHasCondition = false;
 	FHalloramaVarCondition Condition;
+	FString AudioRef;
 };
 
 struct HALLORAMAPROTO_API FHalloramaCameraCue
@@ -70,8 +73,10 @@ struct HALLORAMAPROTO_API FHalloramaEntityPresenceInfo
 };
 
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnHalloramaDialogueCueFired, const FString& /*CueId*/, const FString& /*Speaker*/, const FString& /*Text*/);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnHalloramaDialogueCueEnded, const FString& /*CueId*/);
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnHalloramaFaceLayerTriggered, const FString& /*Speaker*/, const FString& /*FaceAnim*/, double /*FireSec*/);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnHalloramaMusicDuckChanged, bool /*bDucked*/);
+DECLARE_MULTICAST_DELEGATE_FourParams(FOnHalloramaCutsceneStateChanged, const FString& /*CutsceneId*/, bool /*bPlaying*/, double /*DurationSec*/, bool /*bAutoDuck*/);
 
 /**
  * Master-clock T_cs Cutscene Sequencer (zero Tick polling).
@@ -109,12 +114,25 @@ public:
 	double GetCursorSec() const { return CursorSec; }
 	bool IsMusicDucked() const { return bMusicDucked; }
 	FString GetLastMusicEndBehavior() const { return LastMusicEndBehavior; }
+	double GetComputedMusicGain() const;
+	double GetLastAppliedMusicGain() const { return LastAppliedMusicGain; }
 
 	FOnHalloramaDialogueCueFired OnDialogueCueFired;
+	FOnHalloramaDialogueCueEnded OnDialogueCueEnded;
 	FOnHalloramaFaceLayerTriggered OnFaceLayerTriggered;
 	FOnHalloramaMusicDuckChanged OnMusicDuckChanged;
+	FOnHalloramaCutsceneStateChanged OnCutsceneStateChanged;
 
 private:
+	static bool IsLiveGameplayWorld();
+	void StartLivePlaybackTimer();
+	void ClearLivePlaybackTimer();
+	void HandleLiveAdvanceStep();
+	void TryStartMusicAudio(const FHalloramaCutsceneDefinition& Def);
+	void TryPlayDialogueAudio(const FHalloramaDialogueCue& Cue);
+	void ApplyMusicEnvelopeGain();
+	void FinalizeMusicAudio(const FString& EndBehavior);
+	static FString RepoAudioPathToUePath(const FString& RepoAudioPath);
 	UHalloramaWorldStateSubsystem* ResolveWorldState() const;
 	UHalloramaDeadlineSubsystem* ResolveDeadlineSubsystem() const;
 	bool IsEntityAbsent(const FString& EntityId, FString& OutReason) const;
@@ -130,6 +148,14 @@ private:
 	double CursorSec = 0.0;
 	bool bMusicDucked = false;
 	FString LastMusicEndBehavior;
+	double LastAppliedMusicGain = 0.0;
+	FTimerHandle LiveAdvanceTimerHandle;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> MusicAudioComponent;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> DialogueAudioComponent;
 
 	// Deduplication sets for the currently playing cutscene
 	TSet<FString> FiredEvents;

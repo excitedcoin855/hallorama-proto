@@ -191,6 +191,7 @@ bool UHalloramaSaveSubsystem::SaveQuickRing(
 	FRotator EffectiveRotation = Rotation;
 
 	// Mid-warp quicksave clamping: never reject — clamp to pre-warp district/transform and log.
+	bool bClampedMidWarp = false;
 	UHalloramaSkyWarpSubsystem* SkyWarp = SkyWarpPtr.Get();
 	if (!SkyWarp)
 	{
@@ -201,6 +202,7 @@ bool UHalloramaSaveSubsystem::SaveQuickRing(
 	}
 	if (SkyWarp && SkyWarp->IsWarping())
 	{
+		bClampedMidWarp = true;
 		EffectiveDistrict = SkyWarp->GetPreWarpDistrictId();
 		EffectiveLocation = SkyWarp->GetPreWarpLocation();
 		EffectiveRotation = SkyWarp->GetPreWarpRotation();
@@ -248,6 +250,10 @@ bool UHalloramaSaveSubsystem::SaveQuickRing(
 
 	OutSavePath = TargetPath;
 	OutMeta = Meta;
+	const FString ToastMsg = bClampedMidWarp
+		? FString::Printf(TEXT("Mid-Warp Clamped -> %s [Slot %d]"), *EffectiveDistrict, Slot)
+		: FString::Printf(TEXT("Quicksaved [Slot %d]"), Slot);
+	OnSaveEvent.Broadcast(bClampedMidWarp ? TEXT("quick_ring_clamped") : TEXT("quick_ring_save"), Slot, bClampedMidWarp, ToastMsg);
 	return true;
 }
 
@@ -327,6 +333,7 @@ bool UHalloramaSaveSubsystem::SaveDecisionAnchor(
 
 	OutSavePath = TargetPath;
 	OutMeta = Meta;
+	OnSaveEvent.Broadcast(TEXT("decision_anchor_save"), INDEX_NONE, false, FString::Printf(TEXT("Decision Anchor: %s"), *AnchorId));
 	return true;
 }
 
@@ -676,6 +683,21 @@ bool UHalloramaSaveSubsystem::ReadAndApplySave(
 	Root->TryGetStringField(TEXT("anchor_id"), Meta.AnchorId);
 	Root->TryGetStringField(TEXT("anchor_label"), Meta.AnchorLabel);
 
+	const TSharedPtr<FJsonObject>* TransformPtr = nullptr;
+	if (Root->TryGetObjectField(TEXT("player_transform"), TransformPtr) && TransformPtr)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* LocArr = nullptr;
+		if ((*TransformPtr)->TryGetArrayField(TEXT("location"), LocArr) && LocArr && LocArr->Num() >= 3)
+		{
+			Meta.Location = FVector((*LocArr)[0]->AsNumber(), (*LocArr)[1]->AsNumber(), (*LocArr)[2]->AsNumber());
+		}
+		const TArray<TSharedPtr<FJsonValue>>* RotArr = nullptr;
+		if ((*TransformPtr)->TryGetArrayField(TEXT("rotation"), RotArr) && RotArr && RotArr->Num() >= 3)
+		{
+			Meta.Rotation = FRotator((*RotArr)[0]->AsNumber(), (*RotArr)[1]->AsNumber(), (*RotArr)[2]->AsNumber());
+		}
+	}
+
 	const TSharedPtr<FJsonObject>* WsPtr = nullptr;
 	if (Root->TryGetObjectField(TEXT("world_state"), WsPtr) && WsPtr)
 	{
@@ -723,6 +745,10 @@ bool UHalloramaSaveSubsystem::ReadAndApplySave(
 	}
 
 	OutMeta = Meta;
+	const FString LoadMsg = Meta.SaveType == TEXT("decision_anchor")
+		? FString::Printf(TEXT("Loaded Anchor: %s"), *Meta.AnchorId)
+		: FString::Printf(TEXT("Quickloaded [Slot %d]"), Meta.SlotIndex);
+	OnSaveEvent.Broadcast(TEXT("save_loaded"), Meta.SlotIndex, false, LoadMsg);
 
 	if (TraceLogger.IsValid())
 	{
@@ -735,5 +761,24 @@ bool UHalloramaSaveSubsystem::ReadAndApplySave(
 		TraceLogger->LogEvent(TEXT("save_loaded"), Payload);
 	}
 
+	return true;
+}
+
+void UHalloramaSaveSubsystem::SetPendingRestoreTransform(const FVector& Location, const FRotator& Rotation)
+{
+	bHasPendingRestoreTransform = true;
+	PendingRestoreLocation = Location;
+	PendingRestoreRotation = Rotation;
+}
+
+bool UHalloramaSaveSubsystem::ConsumePendingRestoreTransform(FVector& OutLocation, FRotator& OutRotation)
+{
+	if (!bHasPendingRestoreTransform)
+	{
+		return false;
+	}
+	bHasPendingRestoreTransform = false;
+	OutLocation = PendingRestoreLocation;
+	OutRotation = PendingRestoreRotation;
 	return true;
 }

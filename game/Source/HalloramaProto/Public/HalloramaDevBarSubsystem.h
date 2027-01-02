@@ -9,6 +9,8 @@
 class SHalloramaDevBar;
 class FHalloramaDevBarInputProcessor;
 
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnHalloramaDevBarVisibilityChanged, bool /*bVisible*/);
+
 /**
  * Hosts the F1 Dev State Bar Slate overlay during PIE/Standalone gameplay.
  * No-ops cleanly under headless `-NullRHI` commandlet / automation runs.
@@ -26,6 +28,8 @@ public:
 	bool IsDevBarVisible() const { return bIsVisible; }
 
 	UHalloramaFogControllerComponent* GetFogController() const { return FogController.Get(); }
+
+	FOnHalloramaDevBarVisibilityChanged OnDevBarVisibilityChanged;
 
 private:
 	void EnsureWidgetCreated();

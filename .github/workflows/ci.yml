@@ -17,7 +17,7 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Validate data directory
         run: python -m tools.validators.validate data
-      - name: Run 1,000-run Chaos Bot simulation
-        run: python -m tools.validators.chaos_bot --data data --runs 1000 --seed 42
+      - name: Run 2,000-run Chaos Bot simulation
+        run: python -m tools.validators.chaos_bot --data data --runs 2000 --seed 42 --max-elapsed-sec 10.0
       - name: Run validator unit tests
         run: python -m pytest tools/validators -v

@@ -1,0 +1,32 @@
+{
+  "schema_type": "district",
+  "schema_version": "1.0.0",
+  "district_id": "D03",
+  "display_name": "Ashmarket Terrace",
+  "biome_tag": "cinder_bazaar",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_map_path": "/Game/Maps/L_D03_AshmarketTerrace",
+  "fog_mood": "storm_amber",
+  "fog_overrides": [
+    {
+      "condition": { "var": "AC", "op": "==", "value": 1 },
+      "fog_mood": "echo_corrupt"
+    }
+  ],
+  "atmosphere": {
+    "fog_density": 0.058,
+    "fog_color_hex": "#5E432C",
+    "volumetric_scattering": 2.8,
+    "sky_tint_hex": "#8A6A4E",
+    "ambient_intensity": 0.56
+  },
+  "entities": [
+    "D01.SkyCatwalkStraight.01",
+    "D01.SkyCatwalkCorner.01",
+    "D01.SkyCatwalkRamp.01"
+  ],
+  "connected_districts": ["D02", "D04", "D06"],
+  "warp_entry_points": [
+    { "entry_id": "ashmarket_pad_01", "location": [0.0, 0.0, 100.0] }
+  ]
+}

@@ -50,7 +50,53 @@ def _tri_count(obj):
     return len(mesh.loop_triangles)
 
 
-def normalize_mesh(src_path, dst_path, target_max_dim=2.4, tri_budget=600):
+def _extract_embedded_textures(mesh_obj, extract_dir, stem):
+    """Extract Principled BSDF Base Color & Emission textures before clearing materials."""
+    extracted = []
+    if not extract_dir:
+        return extracted
+    os.makedirs(extract_dir, exist_ok=True)
+    seen_roles = set()
+
+    def _save_image_node(node, role):
+        if role in seen_roles or not node or node.type != "TEX_IMAGE" or not node.image:
+            return
+        img = node.image
+        out_path = os.path.join(extract_dir, f"{stem}_{role}.png")
+        try:
+            old_fmt = img.file_format
+            img.file_format = "PNG"
+            img.save_render(out_path)
+            img.file_format = old_fmt
+        except Exception:
+            try:
+                img.filepath_raw = out_path
+                img.file_format = "PNG"
+                img.save()
+            except Exception:
+                return
+        if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
+            seen_roles.add(role)
+            extracted.append({"role": role, "raw_path": out_path})
+
+    for mat in mesh_obj.data.materials:
+        if not mat or not mat.use_nodes or not mat.node_tree:
+            continue
+        for node in mat.node_tree.nodes:
+            if node.type != "BSDF_PRINCIPLED":
+                continue
+            bc = node.inputs.get("Base Color")
+            if bc and bc.is_linked:
+                _save_image_node(bc.links[0].from_node, "albedo")
+            for em_name in ("Emission Color", "Emission"):
+                em = node.inputs.get(em_name)
+                if em and em.is_linked:
+                    _save_image_node(em.links[0].from_node, "emissive")
+                    break
+    return extracted
+
+
+def normalize_mesh(src_path, dst_path, target_max_dim=2.4, tri_budget=600, extract_textures_dir=None):
     _clear_scene()
     _import_mesh(src_path)
 
@@ -118,6 +164,10 @@ def normalize_mesh(src_path, dst_path, target_max_dim=2.4, tri_budget=600):
     bpy.context.view_layer.objects.active = primary
     bpy.ops.object.modifier_apply(modifier=tri.name)
 
+    # Extract any embedded PBR albedo/emissive textures before clearing materials
+    dst_stem = os.path.splitext(os.path.basename(dst_path))[0]
+    extracted_textures = _extract_embedded_textures(primary, extract_textures_dir, dst_stem)
+
     # Drop bloated embedded materials; Unreal binds /Game/Materials/M_Hallorama_Shared
     primary.data.materials.clear()
 
@@ -146,6 +196,7 @@ def normalize_mesh(src_path, dst_path, target_max_dim=2.4, tri_budget=600):
         "bbox_m": [round(final_dims.x, 4), round(final_dims.y, 4), round(final_dims.z, 4)],
         "pivot_z": round(final_min.z, 5),
         "has_uv": bool(primary.data.uv_layers),
+        "extracted_textures": extracted_textures,
     }
     print(f"INGEST_STATS_JSON:{json.dumps(stats)}")
 
@@ -162,9 +213,10 @@ def main():
     parser.add_argument("--dst", required=True)
     parser.add_argument("--target-max-dim", type=float, default=2.4)
     parser.add_argument("--tri-budget", type=int, default=600)
+    parser.add_argument("--extract-textures-dir", default=None)
     args = parser.parse_args(argv)
 
-    normalize_mesh(args.src, args.dst, args.target_max_dim, args.tri_budget)
+    normalize_mesh(args.src, args.dst, args.target_max_dim, args.tri_budget, args.extract_textures_dir)
 
 
 if __name__ == "__main__":

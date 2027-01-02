@@ -29,6 +29,8 @@ def test_chaos_bot_1000_runs_pass_and_deterministic() -> None:
     ok2, stats2, errs2 = run_chaos_bot(DATA_DIR, runs=1000, seed=42)
     assert ok1 and errs1 == []
     assert ok2 and errs2 == []
+    stats1.pop("elapsed_sec", None)
+    stats2.pop("elapsed_sec", None)
     assert stats1 == stats2
     assert stats1["runs_completed"] == 1000
     assert stats1["outcomes_hit"].get("aria_saved", 0) > 0

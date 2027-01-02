@@ -63,6 +63,17 @@ public:
 	/** Deterministic completion helper for headless Automation Tests. */
 	void CompleteWarpImmediatelyForTest();
 
+	/** Loads district_id -> ue_map_path mappings from data/districts/*.json. */
+	void LoadDistrictMapPaths();
+
+	/** Resolves district_id -> UE map path from data/districts/*.json. */
+	FString GetMapPathForDistrict(const FString& DistrictId) const;
+
+	/** Fades curtain smoothly back to 0.0 after arriving in a newly opened district map. */
+	void PlayArrivalFadeIn();
+
+	void SetOpenLevelEnabled(bool bEnable) { bOpenLevelOnComplete = bEnable; }
+
 	bool IsWarping() const { return CurrentPhase != EHalloramaWarpPhase::Idle; }
 	EHalloramaWarpPhase GetPhase() const { return CurrentPhase; }
 	FString GetPreWarpDistrictId() const { return PreWarpDistrictId; }
@@ -74,6 +85,8 @@ public:
 	FOnHalloramaWarpAudioCue OnWarpAudioCue;
 
 private:
+	static bool IsLiveGameplayWorld();
+	void HandleCurtainFadeStep();
 	void AdvanceToTransition();
 	void AdvanceToWarpingIn();
 	void FinishWarp();
@@ -83,6 +96,9 @@ private:
 
 	EHalloramaWarpPhase CurrentPhase = EHalloramaWarpPhase::Idle;
 	float ActiveDurationSec = 0.8f;
+	float CurtainAlpha = 0.0f;
+	bool bOpenLevelOnComplete = true;
+	TMap<FString, FString> DistrictMapPaths;
 
 	FString PreWarpDistrictId = TEXT("D01");
 	FVector PreWarpLocation = FVector::ZeroVector;
@@ -90,6 +106,7 @@ private:
 	FString TargetDistrictId;
 
 	FTimerHandle WarpTimerHandle;
+	FTimerHandle CurtainFadeTimerHandle;
 	TWeakObjectPtr<UHalloramaWorldStateSubsystem> WorldStateOverride;
 	TWeakObjectPtr<UHalloramaSaveSubsystem> SaveSubsystemOverride;
 	TWeakObjectPtr<UHalloramaFogControllerComponent> FogControllerOverride;

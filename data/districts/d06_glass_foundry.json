@@ -1,0 +1,32 @@
+{
+  "schema_type": "district",
+  "schema_version": "1.0.0",
+  "district_id": "D06",
+  "display_name": "Glass Foundry",
+  "biome_tag": "silica_drift",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_map_path": "/Game/Maps/L_D06_GlassFoundry",
+  "fog_mood": "storm_amber",
+  "fog_overrides": [
+    {
+      "condition": { "var": "AB", "op": "==", "value": 1 },
+      "fog_mood": "echo_corrupt"
+    }
+  ],
+  "atmosphere": {
+    "fog_density": 0.055,
+    "fog_color_hex": "#614930",
+    "volumetric_scattering": 3.0,
+    "sky_tint_hex": "#9C7B56",
+    "ambient_intensity": 0.6
+  },
+  "entities": [
+    "D01.SkyCatwalkStraight.01",
+    "D01.SkyCatwalkCorner.01",
+    "D01.SkyCatwalkRamp.01"
+  ],
+  "connected_districts": ["D03", "D07", "D09"],
+  "warp_entry_points": [
+    { "entry_id": "glass_pad_01", "location": [0.0, 0.0, 100.0] }
+  ]
+}

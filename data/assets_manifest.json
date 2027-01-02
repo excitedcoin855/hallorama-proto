@@ -1,0 +1,371 @@
+{
+  "schema_type": "assets_manifest",
+  "schema_version": "2.0.0",
+  "registry_version": "1.0.0",
+  "assets": [
+    {
+      "asset_id": "meshes.d01_power_core_01_destroyed",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/d01_power_core_01_destroyed.glb",
+      "sha256": "0399dc0ffe5ac6bdaa023048f3d9fc860fc71bf55b9be4df137e2ad1e133aff9",
+      "bytes": 33552,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.d01_power_core_01_online",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/d01_power_core_01_online.glb",
+      "sha256": "c1ee79dc0177156f3561442f509f868f81fc322fb36a9ff5b056eece3421ab02",
+      "bytes": 46684,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.d01_power_core_01_taken",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/d01_power_core_01_taken.glb",
+      "sha256": "dbda83f7b93f455fbbe3db722803ec26c9322681bdc23523c37d844e9d9c15a0",
+      "bytes": 20920,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.d01_watchtower_02_intact",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/d01_watchtower_02_intact.glb",
+      "sha256": "49d123587d04f8bec20988a9205e87a8002d601e62f022c33b63bbd45d1a6af3",
+      "bytes": 14708,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.d01_watchtower_02_rewired",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/d01_watchtower_02_rewired.glb",
+      "sha256": "3295b110f49dfcfc54d48176bd53c5f94cffb7569e74d0654746c2ac23dfed48",
+      "bytes": 44948,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.d01_watchtower_02_sabotaged",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/d01_watchtower_02_sabotaged.glb",
+      "sha256": "2aac4cf30b2c3488bc691948ede0e4127d3ec7fd2c358a4eca3204ee7c74319b",
+      "bytes": 14772,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.d12_aria_fallen_beacon",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/d12_aria_fallen_beacon.glb",
+      "sha256": "0c68b2634a8bbd2eb0609a4c15e1844461bd11db075b875f3ce9bc620c9713a6",
+      "bytes": 46020,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.d12_aria_pending",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/d12_aria_pending.glb",
+      "sha256": "eedb978b175711e47be3aa517150ede1fbe38fc08db7402bf1b3370c48859cb3",
+      "bytes": 53540,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.d12_aria_saved",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/d12_aria_saved.glb",
+      "sha256": "037a3b061587edddcdf7772c633c9994018dd1210326430642fa566883aad30a",
+      "bytes": 42852,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.d12_skygate_01_open",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/d12_skygate_01_open.glb",
+      "sha256": "d0d204da1fc87bbf0aeaa38cd67c7b2b1791c28a46d2d144b788b192440697be",
+      "bytes": 17104,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.d12_skygate_01_sealed",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/d12_skygate_01_sealed.glb",
+      "sha256": "9388334930d1ffa8d36aec682f50cdf36eb4f8174b7919667d5ca52f186b5913",
+      "bytes": 15856,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.d12_skygate_01_shut",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/d12_skygate_01_shut.glb",
+      "sha256": "3de3ed18969a57ae4fd0969ecdbc1c6784cecfce36d8daf55a4643e547f1ba6d",
+      "bytes": 16680,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.sky_catwalk_corner",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/sky_catwalk_corner.glb",
+      "sha256": "97775cc21789b6b30a67fa26334d50ae69b55b1c3e7bfa5b567f5f82800aa5ac",
+      "bytes": 15560,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.sky_catwalk_ramp",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/sky_catwalk_ramp.glb",
+      "sha256": "f282a03a909c0c0a2ec198c2381eeee97cdbf9ce8978906e1ab3255020f97823",
+      "bytes": 16204,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "meshes.sky_catwalk_straight",
+      "kind": "mesh",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/meshes/sky_catwalk_straight.glb",
+      "sha256": "1ce6c33ba8060e471a72d589790b05d8f4eb023204e88d2434aee64e13fee5b6",
+      "bytes": 15304,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d01_power_core_01_destroyed",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d01_power_core_01_destroyed.png",
+      "sha256": "c70019b37e0a80930347f7af92f6a6ea3426d47adc6c88edc975e2ca7e421631",
+      "bytes": 5243,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d01_power_core_01_online",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d01_power_core_01_online.png",
+      "sha256": "129e9433460078ffd66017c2067e56b42a17e9a1c4dfe33303a7deae964574b6",
+      "bytes": 2458,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d01_power_core_01_online_emissive",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d01_power_core_01_online_emissive.png",
+      "sha256": "fb87b5ea0842bcbdd5dac117d84b818406c97deba2cfc5afceb295b1182c2d27",
+      "bytes": 1106,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d01_power_core_01_taken",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d01_power_core_01_taken.png",
+      "sha256": "5f737fb8dc1fb115fbfcc9388a342adf9aed8f45eea6a76357af503472632b3a",
+      "bytes": 2364,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d01_watchtower_02_intact",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d01_watchtower_02_intact.png",
+      "sha256": "70a0a12bfb26c3920b49624a636981bc1531c2ccdd64d24437e41e90092ae781",
+      "bytes": 2536,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d01_watchtower_02_rewired",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d01_watchtower_02_rewired.png",
+      "sha256": "fbde5858bdb090b509e11822a5899f7f4800b1ab4e37f5cc0db6f7c3fcf6ac7b",
+      "bytes": 2514,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d01_watchtower_02_rewired_emissive",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d01_watchtower_02_rewired_emissive.png",
+      "sha256": "f84b900509b96c9ebd97bb281b2f919939e1b988baaddf296cb9993e359929a3",
+      "bytes": 1083,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d01_watchtower_02_sabotaged",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d01_watchtower_02_sabotaged.png",
+      "sha256": "d45b5792dcec5825e0ab0884068bad3ea87d3d7fcd0fda2be49df09a4cc425bb",
+      "bytes": 4940,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d12_aria_fallen_beacon",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d12_aria_fallen_beacon.png",
+      "sha256": "e855cab4a735ce6c4a9dafd03ef6f797f771d31db808f86d063434519429814a",
+      "bytes": 5395,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d12_aria_fallen_beacon_emissive",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d12_aria_fallen_beacon_emissive.png",
+      "sha256": "0718dc6af2bb98a29a9ea74c4216329d7267ee5e65db8c9776b6befefd02fc34",
+      "bytes": 1092,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d12_aria_pending",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d12_aria_pending.png",
+      "sha256": "4fe6d64aa9b86b974c3347311c0530426a74b8bac898689f2f7fb04a6bdf2768",
+      "bytes": 2732,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d12_aria_saved",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d12_aria_saved.png",
+      "sha256": "092e5e3dfdc78e1d3c4c84b4266ffa57c7b6452bdccbff169c24f7c259881e96",
+      "bytes": 2665,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d12_skygate_01_open",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d12_skygate_01_open.png",
+      "sha256": "1fe4c1815f0e37eede162562e24b2670d1e6a52d8d548e6677c3dd465b377911",
+      "bytes": 2614,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d12_skygate_01_sealed",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d12_skygate_01_sealed.png",
+      "sha256": "2dcfe13f67ea3b9e2a97e9a4749bf3235b5eccd253ae2b63d3b998da624d87df",
+      "bytes": 5261,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.d12_skygate_01_shut",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/d12_skygate_01_shut.png",
+      "sha256": "e4ee00ad146237639746453588236ecef7cb40c7cf85efd371d1f6ee888aeec8",
+      "bytes": 2660,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.sky_catwalk_corner",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/sky_catwalk_corner.png",
+      "sha256": "d30fb7b68b926f9c4ca50eb4a0f3b0d3c747feeafba9c9f44533148f9a206c6d",
+      "bytes": 5164,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.sky_catwalk_ramp",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/sky_catwalk_ramp.png",
+      "sha256": "ab94b5096fd93fc5102356c0a6d67926fdba5bdc2f899a575bf82bfba2240b20",
+      "bytes": 5281,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    },
+    {
+      "asset_id": "textures.sky_catwalk_straight",
+      "kind": "texture",
+      "storage_mode": "repo_lfs",
+      "repo_path": "assets/textures/sky_catwalk_straight.png",
+      "sha256": "f88ffe2d87fc28c808e0904abc864dc9f10a374b33e00c6f739dc98200fdfe61",
+      "bytes": 5137,
+      "tags": [
+        "phase0_5_seed"
+      ]
+    }
+  ],
+  "notes": "Zero-copy pointer registry seeded from existing clean assets/ binaries; supports repo_lfs and external_vault_pointer (vault://)."
+}

@@ -1,0 +1,36 @@
+{
+  "schema_type": "district",
+  "schema_version": "1.0.0",
+  "district_id": "D08",
+  "display_name": "Echo Crossing",
+  "biome_tag": "rift_bridge",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "ue_map_path": "/Game/Maps/L_D08_EchoCrossing",
+  "fog_mood": "echo_corrupt",
+  "fog_overrides": [
+    {
+      "condition": { "var": "AC", "op": "==", "value": 2 },
+      "fog_mood": "storm_amber"
+    },
+    {
+      "condition": { "var": "SV", "op": "==", "value": 1 },
+      "fog_mood": "calm_mist"
+    }
+  ],
+  "atmosphere": {
+    "fog_density": 0.072,
+    "fog_color_hex": "#3B224B",
+    "volumetric_scattering": 3.8,
+    "sky_tint_hex": "#6E4A84",
+    "ambient_intensity": 0.42
+  },
+  "entities": [
+    "D01.SkyCatwalkStraight.01",
+    "D01.SkyCatwalkCorner.01",
+    "D01.SkyCatwalkRamp.01"
+  ],
+  "connected_districts": ["D04", "D07", "D09", "D12"],
+  "warp_entry_points": [
+    { "entry_id": "echo_pad_01", "location": [0.0, 0.0, 100.0] }
+  ]
+}

@@ -1,20 +1,31 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hallorama-proto.local/SCHEMA.json",
-  "title": "Hallorama Proto Data Contract",
-  "description": "Single-source-of-truth JSON Schema (Draft 2020-12) for all plain-text documents under data/.",
+  "title": "Hallorama Proto Data Contract (v2 backward-compatible)",
+  "description": "Single-source-of-truth JSON Schema (Draft 2020-12) for all plain-text documents under data/. All Milestone 1 v2 extensions are optional and backward-compatible with Phase 0-5 v1.0.0 fixtures.",
   "oneOf": [
     { "$ref": "#/$defs/world_vars_doc" },
     { "$ref": "#/$defs/entity_doc" },
     { "$ref": "#/$defs/district_doc" },
     { "$ref": "#/$defs/mission_doc" },
     { "$ref": "#/$defs/cutscene_doc" },
-    { "$ref": "#/$defs/quicksave_doc" }
+    { "$ref": "#/$defs/quicksave_doc" },
+    { "$ref": "#/$defs/story_codex_doc" },
+    { "$ref": "#/$defs/dialogue_tree_doc" },
+    { "$ref": "#/$defs/ability_doc" },
+    { "$ref": "#/$defs/ai_behavior_doc" },
+    { "$ref": "#/$defs/destruction_rule_doc" },
+    { "$ref": "#/$defs/placement_box_doc" },
+    { "$ref": "#/$defs/animation_sequence_doc" },
+    { "$ref": "#/$defs/signal_doc" },
+    { "$ref": "#/$defs/studio_graph_doc" },
+    { "$ref": "#/$defs/assets_manifest_doc" },
+    { "$ref": "#/$defs/completion_gate_doc" }
   ],
   "$defs": {
     "schema_version": {
       "type": "string",
-      "const": "1.0.0"
+      "enum": ["1.0.0", "2.0.0"]
     },
     "uint8": {
       "type": "integer",
@@ -33,6 +44,18 @@
     "var_key": {
       "type": "string",
       "pattern": "^[A-Z]{2}$"
+    },
+    "dynamic_var_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.]{1,47}$"
+    },
+    "gameplay_tag": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+    },
+    "signal_id": {
+      "type": "string",
+      "pattern": "^SIG_[A-Za-z0-9_]+$"
     },
     "district_id": {
       "type": "string",
@@ -62,6 +85,24 @@
       "type": "string",
       "pattern": "^assets/audio/[A-Za-z0-9_./-]+\\.(wav|ogg)$"
     },
+    "asset_pointer_path": {
+      "type": "string",
+      "pattern": "^(assets/[A-Za-z0-9_./-]+|vault://[A-Za-z0-9_./:-]+)$"
+    },
+    "vault_uri": {
+      "type": "string",
+      "pattern": "^vault://[A-Za-z0-9._/-]+$"
+    },
+    "vec3": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "number" },
+        { "type": "number" },
+        { "type": "number" }
+      ],
+      "minItems": 3,
+      "maxItems": 3
+    },
     "persistence_mode": {
       "type": "string",
       "enum": ["echo", "locked", "volatile"]
@@ -71,7 +112,7 @@
       "additionalProperties": false,
       "required": ["var", "op", "value"],
       "properties": {
-        "var": { "$ref": "#/$defs/var_key" },
+        "var": { "$ref": "#/$defs/dynamic_var_key" },
         "op": { "type": "string", "enum": ["==", "!=", ">=", "<=", ">", "<"] },
         "value": { "$ref": "#/$defs/uint8" }
       }
@@ -81,7 +122,7 @@
       "additionalProperties": false,
       "required": ["var", "set_value"],
       "properties": {
-        "var": { "$ref": "#/$defs/var_key" },
+        "var": { "$ref": "#/$defs/dynamic_var_key" },
         "set_value": { "$ref": "#/$defs/uint8" },
         "reason": { "type": "string" }
       }
@@ -103,7 +144,11 @@
           },
           "additionalProperties": { "type": "string", "minLength": 1 }
         },
-        "description": { "type": "string", "minLength": 1 }
+        "description": { "type": "string", "minLength": 1 },
+        "gameplay_tags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gameplay_tag" }
+        }
       }
     },
     "world_vars_doc": {
@@ -196,6 +241,15 @@
               ]
             }
           }
+        },
+        "dynamic_variables": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/dynamic_var_key" },
+          "additionalProperties": { "$ref": "#/$defs/world_var_definition" }
+        },
+        "gameplay_tags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gameplay_tag" }
         }
       }
     },
@@ -244,10 +298,10 @@
         "entity_id": { "$ref": "#/$defs/entity_id" },
         "display_name": { "type": "string", "minLength": 1 },
         "district_id": { "$ref": "#/$defs/district_id" },
-        "world_var": { "$ref": "#/$defs/var_key" },
+        "world_var": { "$ref": "#/$defs/dynamic_var_key" },
         "category": {
           "type": "string",
-          "enum": ["prop", "structure", "gate", "npc", "interactable", "beacon"]
+          "enum": ["prop", "structure", "gate", "npc", "interactable", "beacon", "enemy", "companion"]
         },
         "master_material": { "$ref": "#/$defs/master_material_const" },
         "ue_asset_path": { "$ref": "#/$defs/ue_asset_path" },
@@ -280,7 +334,48 @@
           "type": "array",
           "items": { "type": "string" }
         },
-        "notes": { "type": "string" }
+        "notes": { "type": "string" },
+        "gameplay_tags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gameplay_tag" }
+        },
+        "stats": {
+          "type": "object",
+          "additionalProperties": { "type": ["number", "integer", "string", "boolean"] }
+        },
+        "entity_kind": {
+          "type": "string",
+          "enum": ["character", "prop", "building", "vfx"]
+        },
+        "behavior_id": { "type": "string", "minLength": 1 },
+        "ai_behavior_id": { "type": "string", "minLength": 1 },
+        "dialogue_tree_id": { "type": "string", "minLength": 1 },
+        "animation_refs": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "ability_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "destruction_rule_id": { "type": "string", "minLength": 1 },
+        "destruction_rule_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "animation_sequence_id": { "type": "string", "minLength": 1 },
+        "emits_signals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/signal_id" }
+        },
+        "listens_signals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/signal_id" }
+        },
+        "asset_refs": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
       }
     },
     "district_doc": {
@@ -355,20 +450,32 @@
             "required": ["entry_id", "location"],
             "properties": {
               "entry_id": { "type": "string", "minLength": 1 },
-              "location": {
-                "type": "array",
-                "prefixItems": [
-                  { "type": "number" },
-                  { "type": "number" },
-                  { "type": "number" }
-                ],
-                "minItems": 3,
-                "maxItems": 3
-              }
+              "location": { "$ref": "#/$defs/vec3" }
             }
           }
         },
-        "notes": { "type": "string" }
+        "notes": { "type": "string" },
+        "gameplay_tags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gameplay_tag" }
+        },
+        "placement_boxes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "emits_signals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/signal_id" }
+        },
+        "listens_signals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/signal_id" }
+        },
+        "asset_refs": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "cartridge_id": { "type": "string", "minLength": 1 }
       }
     },
     "deadline_tm": {
@@ -405,11 +512,81 @@
               "minItems": 1
             },
             "cutscene_id": { "type": "string" },
-            "spawn_entity_id": { "$ref": "#/$defs/entity_id" }
+            "spawn_entity_id": { "$ref": "#/$defs/entity_id" },
+            "emit_signals": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/signal_id" }
+            }
           }
         },
         "success_condition": { "$ref": "#/$defs/world_var_condition" },
         "start_trigger": { "type": "string" }
+      }
+    },
+    "mission_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["step_id", "district_id", "summary"],
+      "properties": {
+        "step_id": { "type": "string", "minLength": 1 },
+        "district_id": { "$ref": "#/$defs/district_id" },
+        "summary": { "type": "string", "minLength": 1 },
+        "requires": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/world_var_condition" }
+        },
+        "effects": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/world_var_effect" }
+        },
+        "target_entity_id": { "$ref": "#/$defs/entity_id" },
+        "cutscene_id": { "type": "string" },
+        "emits_signals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/signal_id" }
+        },
+        "listens_signals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/signal_id" }
+        },
+        "open_hook": { "type": "boolean" }
+      }
+    },
+    "sub_mission_def": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sub_id", "title"],
+      "properties": {
+        "sub_id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "optional": { "type": "boolean" },
+        "district_id": { "$ref": "#/$defs/district_id" },
+        "open_hook": { "type": "boolean" },
+        "start_conditions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/world_var_condition" }
+        },
+        "completion_effects": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/world_var_effect" }
+        },
+        "activates_missions": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "emits_signals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/signal_id" }
+        }
+      }
+    },
+    "placement_cutscene_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "on_start": { "type": "string", "minLength": 1 },
+        "on_complete": { "type": "string", "minLength": 1 },
+        "on_fail": { "type": "string", "minLength": 1 }
       }
     },
     "mission_doc": {
@@ -430,6 +607,7 @@
         "schema_type": { "type": "string", "const": "mission" },
         "schema_version": { "$ref": "#/$defs/schema_version" },
         "mission_id": { "type": "string", "pattern": "^M[0-9]{2}_[A-Za-z0-9_]+$" },
+        "mission_type": { "type": "string", "enum": ["story", "side"] },
         "title": { "type": "string", "minLength": 1 },
         "source_district": { "$ref": "#/$defs/district_id" },
         "target_district": { "$ref": "#/$defs/district_id" },
@@ -437,26 +615,15 @@
         "steps": {
           "type": "array",
           "minItems": 1,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["step_id", "district_id", "summary"],
-            "properties": {
-              "step_id": { "type": "string", "minLength": 1 },
-              "district_id": { "$ref": "#/$defs/district_id" },
-              "summary": { "type": "string", "minLength": 1 },
-              "requires": {
-                "type": "array",
-                "items": { "$ref": "#/$defs/world_var_condition" }
-              },
-              "effects": {
-                "type": "array",
-                "items": { "$ref": "#/$defs/world_var_effect" }
-              },
-              "target_entity_id": { "$ref": "#/$defs/entity_id" },
-              "cutscene_id": { "type": "string" }
-            }
-          }
+          "items": { "$ref": "#/$defs/mission_step" }
+        },
+        "sub_missions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sub_mission_def" }
+        },
+        "placement_cutscene_refs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/placement_cutscene_ref" }
         },
         "deadlines": {
           "type": "array",
@@ -479,10 +646,27 @@
                 "type": "array",
                 "items": { "$ref": "#/$defs/world_var_effect" }
               },
-              "cutscene_id": { "type": "string" }
+              "cutscene_id": { "type": "string" },
+              "emits_signals": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/signal_id" }
+              }
             }
           }
         },
+        "gameplay_tags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gameplay_tag" }
+        },
+        "emits_signals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/signal_id" }
+        },
+        "listens_signals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/signal_id" }
+        },
+        "open_hook": { "type": "boolean" },
         "notes": { "type": "string" }
       }
     },
@@ -575,6 +759,22 @@
             }
           }
         },
+        "gameplay_tags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gameplay_tag" }
+        },
+        "emits_signals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/signal_id" }
+        },
+        "listens_signals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/signal_id" }
+        },
+        "studio_layout": {
+          "type": "object",
+          "additionalProperties": true
+        },
         "notes": { "type": "string" }
       }
     },
@@ -625,26 +825,8 @@
           "additionalProperties": false,
           "required": ["location", "rotation"],
           "properties": {
-            "location": {
-              "type": "array",
-              "prefixItems": [
-                { "type": "number" },
-                { "type": "number" },
-                { "type": "number" }
-              ],
-              "minItems": 3,
-              "maxItems": 3
-            },
-            "rotation": {
-              "type": "array",
-              "prefixItems": [
-                { "type": "number" },
-                { "type": "number" },
-                { "type": "number" }
-              ],
-              "minItems": 3,
-              "maxItems": 3
-            }
+            "location": { "$ref": "#/$defs/vec3" },
+            "rotation": { "$ref": "#/$defs/vec3" }
           }
         },
         "active_timers": {
@@ -662,8 +844,12 @@
         },
         "world_state": {
           "type": "object",
-          "propertyNames": { "$ref": "#/$defs/var_key" },
+          "propertyNames": { "$ref": "#/$defs/dynamic_var_key" },
           "additionalProperties": { "$ref": "#/$defs/uint8_nonzero" }
+        },
+        "gameplay_tags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gameplay_tag" }
         },
         "write_mode": { "type": "string", "const": "atomic_tmp" },
         "notes": { "type": "string" }
@@ -688,6 +874,497 @@
           }
         }
       ]
+    },
+    "story_codex_doc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_type", "schema_version", "codex_id", "title", "category", "entries"],
+      "properties": {
+        "schema_type": { "type": "string", "const": "story_codex" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "codex_id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "enum": ["lore", "character", "faction", "district", "mystery"] },
+        "entries": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["entry_id", "text"],
+            "properties": {
+              "entry_id": { "type": "string", "minLength": 1 },
+              "heading": { "type": "string" },
+              "text": { "type": "string", "minLength": 1 },
+              "unlock_condition": { "$ref": "#/$defs/world_var_condition" },
+              "unlock_signal": { "$ref": "#/$defs/signal_id" },
+              "gameplay_tags": { "type": "array", "items": { "$ref": "#/$defs/gameplay_tag" } }
+            }
+          }
+        },
+        "related_entities": { "type": "array", "items": { "$ref": "#/$defs/entity_id" } },
+        "related_districts": { "type": "array", "items": { "$ref": "#/$defs/district_id" } },
+        "notes": { "type": "string" }
+      }
+    },
+    "dialogue_tree_doc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_type", "schema_version", "tree_id", "start_node_id", "nodes"],
+      "properties": {
+        "schema_type": { "type": "string", "const": "dialogue_tree" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "tree_id": { "type": "string", "minLength": 1 },
+        "speaker_entity_id": { "$ref": "#/$defs/entity_id" },
+        "start_node_id": { "type": "string", "minLength": 1 },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["node_id", "speaker", "text"],
+            "properties": {
+              "node_id": { "type": "string", "minLength": 1 },
+              "speaker": { "type": "string", "minLength": 1 },
+              "text": { "type": "string", "minLength": 1 },
+              "condition": { "$ref": "#/$defs/world_var_condition" },
+              "audio_ref": { "$ref": "#/$defs/audio_repo_path" },
+              "face_anim": { "type": "string", "minLength": 1 },
+              "skip_if_absent": { "type": "boolean" },
+              "required_entities": { "type": "array", "items": { "$ref": "#/$defs/entity_id" } },
+              "effects": { "type": "array", "items": { "$ref": "#/$defs/world_var_effect" } },
+              "emits_signals": { "type": "array", "items": { "$ref": "#/$defs/signal_id" } },
+              "choices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["choice_id", "label"],
+                  "properties": {
+                    "choice_id": { "type": "string", "minLength": 1 },
+                    "label": { "type": "string", "minLength": 1 },
+                    "next_node_id": { "type": ["string", "null"] },
+                    "requires": { "type": "array", "items": { "$ref": "#/$defs/world_var_condition" } },
+                    "effects": { "type": "array", "items": { "$ref": "#/$defs/world_var_effect" } },
+                    "emits_signals": { "type": "array", "items": { "$ref": "#/$defs/signal_id" } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "ability_doc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_type", "schema_version", "ability_id", "kind", "display_name"],
+      "properties": {
+        "schema_type": { "type": "string", "const": "ability" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "ability_id": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "enum": ["gadget", "spell", "traversal", "passive"] },
+        "display_name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "granted_tags": { "type": "array", "items": { "$ref": "#/$defs/gameplay_tag" } },
+        "blocked_by_tags": { "type": "array", "items": { "$ref": "#/$defs/gameplay_tag" } },
+        "cost": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "resource": { "type": "string", "minLength": 1 },
+            "amount": { "type": "number", "minimum": 0 },
+            "cooldown_sec": { "type": "number", "minimum": 0 }
+          }
+        },
+        "effects": { "type": "array", "items": { "$ref": "#/$defs/world_var_effect" } },
+        "emits_signals": { "type": "array", "items": { "$ref": "#/$defs/signal_id" } },
+        "animation_sequence_id": { "type": "string", "minLength": 1 },
+        "vfx_cue": { "type": "string" },
+        "asset_ref": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" }
+      }
+    },
+    "ai_behavior_doc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_type", "schema_version", "behavior_id", "archetype", "initial_state", "states"],
+      "properties": {
+        "schema_type": { "type": "string", "const": "ai_behavior" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "behavior_id": { "type": "string", "minLength": 1 },
+        "archetype": { "type": "string", "enum": ["npc", "enemy", "companion", "turret", "ambient"] },
+        "initial_state": { "type": "string", "minLength": 1 },
+        "states": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["state_id"],
+            "properties": {
+              "state_id": { "type": "string", "minLength": 1 },
+              "on_enter_signals": { "type": "array", "items": { "$ref": "#/$defs/signal_id" } },
+              "ability_id": { "type": "string", "minLength": 1 },
+              "dialogue_tree_id": { "type": "string", "minLength": 1 },
+              "animation_sequence_id": { "type": "string", "minLength": 1 },
+              "transitions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["target_state"],
+                  "properties": {
+                    "target_state": { "type": "string", "minLength": 1 },
+                    "condition": { "$ref": "#/$defs/world_var_condition" },
+                    "listen_signal": { "$ref": "#/$defs/signal_id" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "gameplay_tags": { "type": "array", "items": { "$ref": "#/$defs/gameplay_tag" } },
+        "notes": { "type": "string" }
+      }
+    },
+    "destruction_rule_doc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_type", "schema_version", "rule_id", "target_entity_id", "trigger", "result_state"],
+      "properties": {
+        "schema_type": { "type": "string", "const": "destruction_rule" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "rule_id": { "type": "string", "minLength": 1 },
+        "target_entity_id": { "$ref": "#/$defs/entity_id" },
+        "trigger": { "type": "string", "enum": ["damage", "ability_tag", "world_var", "signal"] },
+        "threshold": { "type": "number", "minimum": 0 },
+        "trigger_tag": { "$ref": "#/$defs/gameplay_tag" },
+        "trigger_signal": { "$ref": "#/$defs/signal_id" },
+        "trigger_condition": { "$ref": "#/$defs/world_var_condition" },
+        "result_state": { "type": "integer", "enum": [1, 2] },
+        "persistence": { "$ref": "#/$defs/persistence_mode" },
+        "debris_asset_ref": { "type": "string", "minLength": 1 },
+        "effects": { "type": "array", "items": { "$ref": "#/$defs/world_var_effect" } },
+        "emits_signals": { "type": "array", "items": { "$ref": "#/$defs/signal_id" } },
+        "notes": { "type": "string" }
+      }
+    },
+    "placement_box_doc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_type", "schema_version", "box_id", "district_id", "bounds_center", "bounds_extent"],
+      "properties": {
+        "schema_type": { "type": "string", "const": "placement_box" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "box_id": { "type": "string", "minLength": 1 },
+        "district_id": { "$ref": "#/$defs/district_id" },
+        "bounds_center": { "$ref": "#/$defs/vec3" },
+        "bounds_extent": { "$ref": "#/$defs/vec3" },
+        "formation": { "type": "string", "enum": ["grid", "ring", "line", "scatter", "custom"] },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "entity_id": { "$ref": "#/$defs/entity_id" },
+              "asset_ref": { "type": "string", "minLength": 1 },
+              "count": { "type": "integer", "minimum": 1 },
+              "density": { "type": "number", "minimum": 0 },
+              "spacing": { "type": "number", "minimum": 0 },
+              "snap_to_deck": { "type": "boolean" },
+              "condition": { "$ref": "#/$defs/world_var_condition" },
+              "seed": { "type": "integer" }
+            }
+          }
+        },
+        "placements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["position", "rotation", "scale"],
+            "properties": {
+              "slot_id": { "type": "string", "minLength": 1 },
+              "entity_id": { "$ref": "#/$defs/entity_id" },
+              "asset_ref": { "type": "string", "minLength": 1 },
+              "position": { "$ref": "#/$defs/vec3" },
+              "rotation": { "$ref": "#/$defs/vec3" },
+              "scale": { "$ref": "#/$defs/vec3" },
+              "formation": { "type": "string", "enum": ["single", "line", "circle", "grid", "arc"] }
+            },
+            "anyOf": [
+              { "required": ["entity_id"] },
+              { "required": ["asset_ref"] }
+            ]
+          }
+        },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "string" }
+      }
+    },
+    "animation_sequence_doc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_type", "schema_version", "anim_seq_id", "rig_profile", "duration_sec"],
+      "properties": {
+        "schema_type": { "type": "string", "const": "animation_sequence" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "anim_seq_id": { "type": "string", "minLength": 1 },
+        "rig_profile": { "type": "string", "minLength": 1 },
+        "asset_ref": { "type": "string", "minLength": 1 },
+        "duration_sec": { "type": "number", "exclusiveMinimum": 0 },
+        "root_motion": { "type": "boolean" },
+        "locomotion_tags": { "type": "array", "items": { "$ref": "#/$defs/gameplay_tag" } },
+        "clips": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["clip_id", "asset_ref", "duration_sec"],
+            "properties": {
+              "clip_id": { "type": "string", "minLength": 1 },
+              "asset_ref": { "type": "string", "minLength": 1 },
+              "duration_sec": { "type": "number", "exclusiveMinimum": 0 },
+              "blend_in_sec": { "type": "number", "minimum": 0 },
+              "blend_out_sec": { "type": "number", "minimum": 0 },
+              "cancel_window_sec": { "type": "number", "minimum": 0 }
+            }
+          }
+        },
+        "composite_clips": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "alpha": { "$ref": "#/$defs/anim_clip_segment" },
+            "beta": { "$ref": "#/$defs/anim_clip_segment" },
+            "gamma": { "$ref": "#/$defs/anim_clip_segment" },
+            "delta": { "$ref": "#/$defs/anim_clip_segment" }
+          }
+        },
+        "notifies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["at_sec", "notify_type"],
+            "properties": {
+              "at_sec": { "type": "number", "minimum": 0 },
+              "notify_type": { "type": "string", "enum": ["signal", "audio", "vfx", "window_open", "window_close"] },
+              "emit_signal": { "$ref": "#/$defs/signal_id" },
+              "audio_ref": { "$ref": "#/$defs/audio_repo_path" },
+              "vfx_cue": { "type": "string" }
+            }
+          }
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "anim_clip_segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["asset_ref", "duration_sec"],
+      "properties": {
+        "label": { "type": "string" },
+        "asset_ref": { "type": "string", "minLength": 1 },
+        "start_sec": { "type": "number", "minimum": 0 },
+        "duration_sec": { "type": "number", "exclusiveMinimum": 0 },
+        "blend_in_sec": { "type": "number", "minimum": 0 },
+        "blend_out_sec": { "type": "number", "minimum": 0 },
+        "layer": { "type": "string", "enum": ["full_body", "upper_body", "additive", "face"] }
+      }
+    },
+    "signal_doc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_type", "schema_version", "signal_bus_id", "signals"],
+      "properties": {
+        "schema_type": { "type": "string", "const": "signals" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "signal_bus_id": { "type": "string", "minLength": 1 },
+        "signals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["signal_id", "scope", "description"],
+            "properties": {
+              "signal_id": { "$ref": "#/$defs/signal_id" },
+              "scope": { "type": "string", "enum": ["global", "district", "mission"] },
+              "description": { "type": "string", "minLength": 1 },
+              "open_hook": { "type": "boolean" },
+              "payload_schema": { "type": "object", "additionalProperties": { "type": "string" } },
+              "emitters": { "type": "array", "items": { "type": "string" } },
+              "listeners": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "studio_graph_doc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_type", "schema_version", "graph_id", "graph_kind", "nodes", "edges"],
+      "properties": {
+        "schema_type": { "type": "string", "const": "studio_graph" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "graph_id": { "type": "string", "minLength": 1 },
+        "graph_kind": { "type": "string", "enum": ["mission_wires", "dialogue_tree", "signals", "state_tree", "ability_flow"] },
+        "district_id": { "$ref": "#/$defs/district_id" },
+        "coop": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "session_mode": { "type": "string", "enum": ["solo", "shared_edit", "review"] },
+            "authors": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "lock_owner": { "type": ["string", "null"] }
+          }
+        },
+        "trigger_circles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["circle_id", "center", "radius", "emits_signal"],
+            "properties": {
+              "circle_id": { "type": "string", "minLength": 1 },
+              "district_id": { "$ref": "#/$defs/district_id" },
+              "center": { "$ref": "#/$defs/vec3" },
+              "radius": { "type": "number", "exclusiveMinimum": 0 },
+              "emits_signal": { "$ref": "#/$defs/signal_id" },
+              "label": { "type": "string" }
+            }
+          }
+        },
+        "time_sync_edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from_trigger", "to_trigger", "delta_sec"],
+            "properties": {
+              "from_trigger": { "type": "string", "minLength": 1 },
+              "to_trigger": { "type": "string", "minLength": 1 },
+              "delta_sec": { "type": "number" }
+            }
+          }
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["node_id", "ref_type", "ref_id", "x", "y"],
+            "properties": {
+              "node_id": { "type": "string", "minLength": 1 },
+              "ref_type": { "type": "string", "minLength": 1 },
+              "ref_id": { "type": "string", "minLength": 1 },
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "label": { "type": "string" },
+              "owner_dev": { "type": "string", "minLength": 1 },
+              "collapsed": { "type": "boolean" },
+              "group_id": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from_node", "from_port", "to_node", "to_port"],
+            "properties": {
+              "from_node": { "type": "string", "minLength": 1 },
+              "from_port": { "type": "string", "minLength": 1 },
+              "to_node": { "type": "string", "minLength": 1 },
+              "to_port": { "type": "string", "minLength": 1 },
+              "label": { "type": "string" },
+              "signal_id": { "$ref": "#/$defs/signal_id" }
+            }
+          }
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "assets_manifest_doc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_type", "schema_version", "registry_version", "assets"],
+      "properties": {
+        "schema_type": { "type": "string", "const": "assets_manifest" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "registry_version": { "type": "string", "minLength": 1 },
+        "assets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["asset_id", "kind", "sha256", "bytes"],
+            "properties": {
+              "asset_id": { "type": "string", "minLength": 1 },
+              "kind": { "type": "string", "enum": ["mesh", "texture", "audio", "anim", "vfx"] },
+              "storage_mode": { "type": "string", "enum": ["repo_lfs", "external_vault_pointer"] },
+              "repo_path": { "$ref": "#/$defs/asset_pointer_path" },
+              "vault_uri": { "$ref": "#/$defs/vault_uri" },
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "bytes": { "type": "integer", "minimum": 0 },
+              "ue_asset_path": { "$ref": "#/$defs/ue_asset_path" },
+              "vram_budget_mb": { "type": "number", "minimum": 0 },
+              "license_source": { "type": "string" },
+              "tags": { "type": "array", "items": { "type": "string" } }
+            },
+            "allOf": [
+              {
+                "if": { "properties": { "storage_mode": { "const": "external_vault_pointer" } }, "required": ["storage_mode"] },
+                "then": { "required": ["vault_uri"] }
+              },
+              {
+                "if": { "properties": { "storage_mode": { "const": "repo_lfs" } }, "required": ["storage_mode"] },
+                "then": { "required": ["repo_path"] }
+              },
+              {
+                "anyOf": [
+                  { "required": ["repo_path"] },
+                  { "required": ["vault_uri"] }
+                ]
+              }
+            ]
+          }
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "completion_gate_doc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_type",
+        "schema_version",
+        "gate_id",
+        "title",
+        "mode",
+        "required_outcomes",
+        "forbid_open_hooks",
+        "max_softlocks"
+      ],
+      "properties": {
+        "schema_type": { "type": "string", "const": "completion_gates" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "gate_id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "mode": { "type": "string", "enum": ["vertical_slice", "milestone", "release"] },
+        "required_outcomes": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "required_signals": { "type": "array", "items": { "$ref": "#/$defs/signal_id" } },
+        "required_districts": { "type": "array", "items": { "$ref": "#/$defs/district_id" } },
+        "forbid_open_hooks": { "type": "boolean" },
+        "max_softlocks": { "type": "integer", "const": 0 },
+        "notes": { "type": "string" }
+      }
     }
   }
 }

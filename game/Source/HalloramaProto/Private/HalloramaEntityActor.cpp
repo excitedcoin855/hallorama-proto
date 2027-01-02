@@ -1,4 +1,5 @@
 #include "HalloramaEntityActor.h"
+#include "HalloramaInteractableComponent.h"
 #include "HalloramaWorldStateSubsystem.h"
 #include "HalloramaTraceLogger.h"
 #include "HalloramaProtoModule.h"
@@ -22,21 +23,122 @@ AHalloramaEntityActor::AHalloramaEntityActor()
 	SetRootComponent(MeshComponent);
 	MeshComponent->SetMobility(EComponentMobility::Movable);
 
+	InteractableComponent = CreateDefaultSubobject<UHalloramaInteractableComponent>(TEXT("Interactable"));
+	InteractableComponent->SetupAttachment(MeshComponent);
+	InteractableComponent->bInteractionEnabled = false;
+
 	StateVisuals.SetNum(3);
+}
+
+void AHalloramaEntityActor::ConfigureDefaultInteraction()
+{
+	if (!InteractableComponent)
+	{
+		return;
+	}
+	if (EntityId == TEXT("D01.PowerCore.01"))
+	{
+		InteractableComponent->bInteractionEnabled = true;
+		InteractableComponent->ActionType = EHalloramaInteractAction::SetWorldVar;
+		InteractableComponent->InteractLabel = TEXT("Overload PowerCore");
+		InteractableComponent->TargetVarKey = TEXT("AB");
+		InteractableComponent->TargetStateValue = 2;
+		InteractableComponent->TriggerDeadlineId = TEXT("TM_D12_AriaRescue");
+		InteractableComponent->EmitSignalId = TEXT("SIG_D01_PowerCoreOverloaded");
+	}
+	else if (EntityId == TEXT("D01.Watchtower.02"))
+	{
+		InteractableComponent->bInteractionEnabled = true;
+		InteractableComponent->ActionType = EHalloramaInteractAction::SetWorldVar;
+		InteractableComponent->InteractLabel = TEXT("Rewire Watchtower");
+		InteractableComponent->TargetVarKey = TEXT("AC");
+		InteractableComponent->TargetStateValue = 2;
+		InteractableComponent->EmitSignalId = TEXT("SIG_D01_WatchtowerRewired");
+	}
+	else if (EntityId == TEXT("D12.AriaRescue"))
+	{
+		InteractableComponent->bInteractionEnabled = true;
+		InteractableComponent->ActionType = EHalloramaInteractAction::AriaRescueOrBeacon;
+		InteractableComponent->TargetVarKey = TEXT("SV");
+		InteractableComponent->TriggerCutsceneId = TEXT("CS_D12_AriaOutcome");
+		InteractableComponent->EmitSignalId = TEXT("SIG_D12_AriaOutcome");
+	}
+	else if (EntityId == TEXT("D12.SkyGate.01"))
+	{
+		InteractableComponent->bInteractionEnabled = true;
+		InteractableComponent->ActionType = EHalloramaInteractAction::SetWorldVar;
+		InteractableComponent->InteractLabel = TEXT("Force Open SkyGate");
+		InteractableComponent->TargetVarKey = TEXT("LA");
+		InteractableComponent->TargetStateValue = 1;
+	}
+	else
+	{
+		InteractableComponent->bInteractionEnabled = false;
+	}
+	InteractableComponent->RefreshCachedPrompt();
+}
+
+void AHalloramaEntityActor::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	ApplyPreviewVisualFromSlot(0);
+}
+
+void AHalloramaEntityActor::PostLoad()
+{
+	Super::PostLoad();
+	if (!IsTemplate())
+	{
+		ApplyPreviewVisualFromSlot(0);
+	}
+}
+
+#if WITH_EDITOR
+void AHalloramaEntityActor::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+	Super::PostEditChangeProperty(PropertyChangedEvent);
+	ApplyPreviewVisualFromSlot(0);
+}
+#endif
+
+void AHalloramaEntityActor::ApplyPreviewVisualFromSlot(uint8 SlotIndex)
+{
+	if (!MeshComponent || StateVisuals.Num() <= SlotIndex)
+	{
+		return;
+	}
+	const FHalloramaEntityStateVisual& Visual = StateVisuals[SlotIndex];
+	if (Visual.Mesh)
+	{
+		MeshComponent->SetStaticMesh(Visual.Mesh);
+	}
+	if (Visual.Material)
+	{
+		MeshComponent->SetMaterial(0, Visual.Material);
+	}
+	MeshComponent->SetVisibility(Visual.bVisible, true);
+	MeshComponent->SetCollisionEnabled(Visual.bCollision ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 }
 
 void AHalloramaEntityActor::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (!BoundWorldState.IsValid() && !WorldVarKey.IsNone())
+	if (!BoundWorldState.IsValid())
 	{
-		if (UWorld* World = GetWorld())
+		if (!WorldVarKey.IsNone())
 		{
-			if (UGameInstance* GI = World->GetGameInstance())
+			if (UWorld* World = GetWorld())
 			{
-				BindWorldState(GI->GetSubsystem<UHalloramaWorldStateSubsystem>());
+				if (UGameInstance* GI = World->GetGameInstance())
+				{
+					BindWorldState(GI->GetSubsystem<UHalloramaWorldStateSubsystem>());
+				}
 			}
+		}
+		else
+		{
+			ApplyPreviewVisualFromSlot(0);
 		}
 	}
 }
@@ -145,6 +247,7 @@ bool AHalloramaEntityActor::ConfigureFromEntityJson(const FString& EntityJsonPat
 	}
 
 	CurrentAppliedState = 255;
+	ConfigureDefaultInteraction();
 	return true;
 }
 

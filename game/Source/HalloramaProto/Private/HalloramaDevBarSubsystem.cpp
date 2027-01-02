@@ -97,6 +97,11 @@ void UHalloramaDevBarSubsystem::Deinitialize()
 		GEngine->GameViewport->RemoveViewportWidgetContent(DevBarWidget.ToSharedRef());
 		DevBarWidget.Reset();
 	}
+	if (bIsVisible)
+	{
+		bIsVisible = false;
+		OnDevBarVisibilityChanged.Broadcast(false);
+	}
 
 	if (FogController && FogHandle.IsValid())
 	{
@@ -148,6 +153,7 @@ void UHalloramaDevBarSubsystem::ToggleDevBar()
 	{
 		GEngine->GameViewport->RemoveViewportWidgetContent(DevBarWidget.ToSharedRef());
 		bIsVisible = false;
+		OnDevBarVisibilityChanged.Broadcast(false);
 	}
 	else
 	{
@@ -155,6 +161,7 @@ void UHalloramaDevBarSubsystem::ToggleDevBar()
 		DevBarWidget->RefreshStatus();
 		DevBarWidget->FocusInput();
 		bIsVisible = true;
+		OnDevBarVisibilityChanged.Broadcast(true);
 	}
 }
 

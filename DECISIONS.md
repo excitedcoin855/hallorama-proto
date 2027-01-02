@@ -45,3 +45,35 @@ All raw generative AI meshes, textures, and audio land strictly in `inbox/` (git
 
 ### ADR-004: Repository Hygiene & LFS Locking
 - **Decision:** Preserve `.gitignore` (`inbox/` ignored, UE local caches ignored) and `.gitattributes` (`lockable` on `*.uasset`/`*.umap`, Git LFS on `assets/**/*.glb|fbx|png|wav|ogg`). CI runs `git lfs fsck --pointers` on Python 3.13 with `requirements-dev.txt`, `python -m tools.validators.validate data`, and `python -m pytest tools/validators -v`.
+
+---
+
+## Milestone 1 Decision Records (Living-World Architecture Upgrade)
+
+### ADR-005: Dynamic Sparse `WorldState` (`TMap<FName, uint8>` + `GameplayTags`)
+- **Decision:** Extend the runtime state model to support dynamic sparse `FName` keys (`^[A-Za-z][A-Za-z0-9_.]{1,47}$`) and hierarchical `GameplayTags` while keeping legacy 2-letter canonical keys (`AB`, `AC`, `LA`, `SV`) frozen and backward-compatible. Only non-zero values serialize into atomic delta saves, and dirty-flag change subscriptions remain mandatory (zero per-frame polling).
+- **Rationale:** Scaling to dozens of districts, sub-missions, and emergent systems requires extensible keys and semantic tags without breaking Phase 0–5 fixtures or bloating save files.
+
+### ADR-006: Global Signal Bus Portals (`Emit` / `Listen`)
+- **Decision:** Cross-district missions, cutscenes, dialogue trees, AI behaviors, and destruction rules interlink through named Signal Bus Portals (`SIG_<Scope>_<Name>`) defined in `data/signals/*.json`. Producers emit signals without holding direct references to downstream consumers.
+- **Rationale:** Decouples district cartridges and eliminates fragile cross-file ID spaghetti while remaining deterministic and statically validatable.
+
+### ADR-007: Open-World Chaos Bot (`OPEN_HOOK` vs `SOFTLOCK` & `--mode=release`)
+- **Decision:** Default `dev` mode classifies declared unfinished hooks (`open_hook: true` on signals, missions, or steps) as non-fatal **`OPEN_HOOK`** warnings, while keeping unreachable outcomes, cycles, orphan hard references, and missing `skip_if_absent` guards as fatal **`SOFTLOCK`** errors. Passing `--mode=release` activates the **Game Completion Gate** (`data/completion_gates/*.json`), failing if open hooks remain when `forbid_open_hooks: true` or if required districts/outcomes/signals are missing.
+- **Rationale:** Lets open-world content evolve iteratively without blocking daily PRs, while guaranteeing shipping builds have zero dangling threads.
+
+### ADR-008: Zero-Copy External Asset Pointer Registry & Queue-of-One VRAM Job Broker
+- **Decision:** `data/assets_manifest.json` registers compiled assets and zero-copy external pointers (`assets/...` or `vault://...` URIs, never `inbox/`) with logical `asset_id`, SHA-256 digest, byte size, optional `ue_asset_path`, and VRAM budget metadata. Local generative AI jobs (3D mesh, TTS voice, music, diffusion) run strictly through a **Queue-of-One VRAM Job Broker** (single active GPU worker guarded by a lockfile under gitignored `logs/`).
+- **Rationale:** Prevents binary duplication across JSON/LFS and prevents local GPU OOM collisions when multiple creative tools run concurrently.
+
+### ADR-009: Modular Game Cartridge Layout (`GameFeatures` + `ModularGameplay`)
+- **Decision:** Future vertical/district mechanics are packaged as isolated UE `GameFeatures` cartridges under `game/Plugins/GameFeatures/<Cartridge>/` using `ModularGameplay` components injected into characters/worlds, keeping the core `HalloramaProto` module compact.
+- **Rationale:** Supports independent iteration, toggling, and testing of district-specific mechanics without bloating the core runtime shell.
+
+### ADR-010: Unified GAS Ability Box & StateTree AI Behavior Box
+- **Decision:** Player gadgets, spells, and traversal actions share one data-driven **Ability Box** (`data/abilities/*.json`) targeting Unreal's Gameplay Ability System (`GameplayAbilities`, `GameplayTags`). NPC, companion, and enemy logic shares one **StateTree AI Behavior Box** (`data/ai_behaviors/*.json`) transitioning strictly on dirty-flag `WorldState` and Signal Bus events.
+- **Rationale:** One authoring schema and runtime pipeline avoids duplicating cooldown, cost, tag-blocking, and transition logic across separate gadget/spell/AI systems.
+
+### ADR-011: UE 5.8 GASP / Mover Fluidity Backbone & Composite Animation Clips
+- **Decision:** Character locomotion and traversal target UE 5.8's Game Animation Sample (`GASP`) / `Mover` fluidity backbone layered beneath the PS2 low-poly visual law. `data/animation_sequences/*.json` models both single clips and composite multi-segment clips (`α+β+γ+δ` slots) with notifies for signals, audio, and VFX.
+- **Rationale:** Delivers modern responsive movement and authored composite animation blends while keeping timing contracts declarative and CI-validatable.

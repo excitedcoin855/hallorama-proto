@@ -3,13 +3,18 @@
 #include "HalloramaDeadlineSubsystem.h"
 #include "HalloramaTraceLogger.h"
 #include "HalloramaProtoModule.h"
+#include "Components/AudioComponent.h"
 #include "Dom/JsonObject.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "HAL/FileManager.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Sound/SoundBase.h"
 
 namespace
 {
@@ -211,6 +216,7 @@ bool UHalloramaCutsceneSubsystem::LoadCutscenesFromDir(const FString& CutscenesD
 				Obj->TryGetBoolField(TEXT("skip_if_absent"), Cue.bSkipIfAbsent);
 				Obj->TryGetStringField(TEXT("face_anim"), Cue.FaceAnim);
 				Obj->TryGetNumberField(TEXT("face_offset_sec"), Cue.FaceOffsetSec);
+				Obj->TryGetStringField(TEXT("audio_ref"), Cue.AudioRef);
 
 				const TArray<TSharedPtr<FJsonValue>>* ReqPtr = nullptr;
 				if (Obj->TryGetArrayField(TEXT("required_entities"), ReqPtr) && ReqPtr)
@@ -380,6 +386,10 @@ bool UHalloramaCutsceneSubsystem::PlayCutscene(const FString& CutsceneId, FStrin
 		DL->SetInCutscene(true);
 	}
 
+	TryStartMusicAudio(*Def);
+	ApplyMusicEnvelopeGain();
+	OnCutsceneStateChanged.Broadcast(CutsceneId, true, Def->DurationSec, Def->Music.bAutoDuck);
+
 	{
 		TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
 		Payload->SetStringField(TEXT("cutscene_id"), CutsceneId);
@@ -392,6 +402,7 @@ bool UHalloramaCutsceneSubsystem::PlayCutscene(const FString& CutsceneId, FStrin
 
 	// Dispatch events at exact 0.0s
 	DispatchEventsInRange(0.0, true, 0.0);
+	StartLivePlaybackTimer();
 	return true;
 }
 
@@ -545,6 +556,7 @@ void UHalloramaCutsceneSubsystem::DispatchEventsInRange(double RangeStart, bool 
 				Payload->SetStringField(TEXT("text"), Cue.Text);
 				Payload->SetNumberField(TEXT("at_sec"), Ev.Timestamp);
 				TraceLogger->LogEvent(TEXT("cutscene_dialogue_fired"), Payload);
+				TryPlayDialogueAudio(Cue);
 				OnDialogueCueFired.Broadcast(Cue.CueId, Cue.Speaker, Cue.Text);
 			}
 			break;
@@ -554,6 +566,7 @@ void UHalloramaCutsceneSubsystem::DispatchEventsInRange(double RangeStart, bool 
 			const FHalloramaDialogueCue& Cue = Def->DialogueCues[Ev.Index];
 			if (ActiveDialogueEndTimes.Remove(Cue.CueId) > 0)
 			{
+				OnDialogueCueEnded.Broadcast(Cue.CueId);
 				if (Def->Music.bAutoDuck && ActiveDialogueEndTimes.Num() == 0)
 				{
 					SetMusicDucked(false, Ev.Timestamp);
@@ -584,6 +597,7 @@ bool UHalloramaCutsceneSubsystem::AdvanceCutscene(double DeltaSec, FString& OutE
 	CursorSec = NewCursor;
 
 	DispatchEventsInRange(PrevCursor, false, NewCursor);
+	ApplyMusicEnvelopeGain();
 
 	if (CursorSec >= Def->DurationSec)
 	{
@@ -599,6 +613,8 @@ bool UHalloramaCutsceneSubsystem::StopCutscene(const FString& Reason)
 		return false;
 	}
 
+	ClearLivePlaybackTimer();
+
 	const FHalloramaCutsceneDefinition* Def = Cutscenes.Find(ActiveCutsceneId);
 	if (Def)
 	{
@@ -608,6 +624,7 @@ bool UHalloramaCutsceneSubsystem::StopCutscene(const FString& Reason)
 	{
 		SetMusicDucked(false, CursorSec);
 	}
+	FinalizeMusicAudio(LastMusicEndBehavior);
 
 	if (!TraceLogger.IsValid())
 	{
@@ -621,12 +638,161 @@ bool UHalloramaCutsceneSubsystem::StopCutscene(const FString& Reason)
 	Payload->SetNumberField(TEXT("fade_out_sec"), Def ? Def->Music.FadeOutSec : 0.0);
 	TraceLogger->LogEvent(TEXT("cutscene_ended"), Payload);
 
+	const FString EndedId = ActiveCutsceneId;
 	bIsPlaying = false;
 	ActiveDialogueEndTimes.Empty();
+	OnCutsceneStateChanged.Broadcast(EndedId, false, Def ? Def->DurationSec : 0.0, Def ? Def->Music.bAutoDuck : false);
 
 	if (UHalloramaDeadlineSubsystem* DL = ResolveDeadlineSubsystem())
 	{
 		DL->SetInCutscene(false);
 	}
 	return true;
+}
+
+bool UHalloramaCutsceneSubsystem::IsLiveGameplayWorld()
+{
+	return !IsRunningCommandlet() && !IsRunningDedicatedServer() && GEngine && GEngine->GameViewport != nullptr;
+}
+
+void UHalloramaCutsceneSubsystem::StartLivePlaybackTimer()
+{
+	if (!IsLiveGameplayWorld())
+	{
+		return;
+	}
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(
+			LiveAdvanceTimerHandle,
+			this,
+			&UHalloramaCutsceneSubsystem::HandleLiveAdvanceStep,
+			0.05f,
+			true
+		);
+	}
+}
+
+void UHalloramaCutsceneSubsystem::ClearLivePlaybackTimer()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(LiveAdvanceTimerHandle);
+	}
+}
+
+void UHalloramaCutsceneSubsystem::HandleLiveAdvanceStep()
+{
+	FString IgnoredErr;
+	AdvanceCutscene(0.05, IgnoredErr);
+}
+
+FString UHalloramaCutsceneSubsystem::RepoAudioPathToUePath(const FString& RepoAudioPath)
+{
+	if (RepoAudioPath.IsEmpty())
+	{
+		return FString();
+	}
+	const FString BaseName = FPaths::GetBaseFilename(RepoAudioPath);
+	return FString::Printf(TEXT("/Game/Audio/%s.%s"), *BaseName, *BaseName);
+}
+
+double UHalloramaCutsceneSubsystem::GetComputedMusicGain() const
+{
+	if (!bIsPlaying)
+	{
+		return LastMusicEndBehavior == TEXT("Carry_To_Gameplay") ? LastAppliedMusicGain : 0.0;
+	}
+	const FHalloramaCutsceneDefinition* Def = Cutscenes.Find(ActiveCutsceneId);
+	if (!Def)
+	{
+		return 0.0;
+	}
+	const double BaseVol = FMath::Clamp(Def->Music.Volume, 0.0, 1.0);
+	double Envelope = 1.0;
+	if (Def->Music.FadeInSec > 0.0 && CursorSec < Def->Music.FadeInSec)
+	{
+		Envelope = FMath::Min(Envelope, FMath::Clamp(CursorSec / Def->Music.FadeInSec, 0.0, 1.0));
+	}
+	if (Def->Music.FadeOutSec > 0.0 && CursorSec > (Def->DurationSec - Def->Music.FadeOutSec))
+	{
+		const double Remaining = FMath::Max(0.0, Def->DurationSec - CursorSec);
+		Envelope = FMath::Min(Envelope, FMath::Clamp(Remaining / Def->Music.FadeOutSec, 0.0, 1.0));
+	}
+	const double DuckMult = (Def->Music.bAutoDuck && bMusicDucked) ? 0.35 : 1.0;
+	return BaseVol * Envelope * DuckMult;
+}
+
+void UHalloramaCutsceneSubsystem::ApplyMusicEnvelopeGain()
+{
+	LastAppliedMusicGain = GetComputedMusicGain();
+	if (MusicAudioComponent && MusicAudioComponent->IsPlaying())
+	{
+		MusicAudioComponent->SetVolumeMultiplier(static_cast<float>(LastAppliedMusicGain));
+	}
+}
+
+void UHalloramaCutsceneSubsystem::TryStartMusicAudio(const FHalloramaCutsceneDefinition& Def)
+{
+	if (!IsLiveGameplayWorld())
+	{
+		return;
+	}
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const FString UePath = RepoAudioPathToUePath(Def.Music.Track);
+	if (UePath.IsEmpty())
+	{
+		return;
+	}
+	USoundBase* Sound = LoadObject<USoundBase>(nullptr, *UePath, nullptr, LOAD_Quiet | LOAD_NoWarn);
+	if (!Sound)
+	{
+		return;
+	}
+	MusicAudioComponent = UGameplayStatics::SpawnSound2D(World, Sound, static_cast<float>(GetComputedMusicGain()), 1.0f, 0.0f, nullptr, false, false);
+}
+
+void UHalloramaCutsceneSubsystem::TryPlayDialogueAudio(const FHalloramaDialogueCue& Cue)
+{
+	if (!IsLiveGameplayWorld() || Cue.AudioRef.IsEmpty())
+	{
+		return;
+	}
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const FString UePath = RepoAudioPathToUePath(Cue.AudioRef);
+	USoundBase* Sound = LoadObject<USoundBase>(nullptr, *UePath, nullptr, LOAD_Quiet | LOAD_NoWarn);
+	if (!Sound)
+	{
+		return;
+	}
+	DialogueAudioComponent = UGameplayStatics::SpawnSound2D(World, Sound, 1.0f, 1.0f, 0.0f, nullptr, false, false);
+}
+
+void UHalloramaCutsceneSubsystem::FinalizeMusicAudio(const FString& EndBehavior)
+{
+	if (EndBehavior == TEXT("Carry_To_Gameplay"))
+	{
+		return;
+	}
+	LastAppliedMusicGain = 0.0;
+	if (MusicAudioComponent)
+	{
+		if (EndBehavior == TEXT("Fade_Out"))
+		{
+			MusicAudioComponent->FadeOut(0.5f, 0.0f);
+		}
+		else
+		{
+			MusicAudioComponent->Stop();
+		}
+		MusicAudioComponent = nullptr;
+	}
 }
