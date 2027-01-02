@@ -3,6 +3,7 @@
 #include "HalloramaTraceLogger.h"
 #include "HalloramaProtoModule.h"
 #include "Dom/JsonObject.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
@@ -312,6 +313,8 @@ bool UHalloramaDeadlineSubsystem::StartDeadline(const FString& DeadlineId, FStri
 	BindSuccessSubscription(NewState, *Def);
 	ScheduleOrClearTimer(NewState);
 	ActiveDeadlines.Add(DeadlineId, NewState);
+	RefreshDisplayHeartbeatTimer();
+	BroadcastPrimaryDeadlineState();
 
 	if (!TraceLogger.IsValid())
 	{
@@ -380,6 +383,8 @@ bool UHalloramaDeadlineSubsystem::CancelDeadline(const FString& DeadlineId, cons
 		UnbindSuccessSubscription(*State, *Def);
 	}
 	ActiveDeadlines.Remove(DeadlineId);
+	RefreshDisplayHeartbeatTimer();
+	BroadcastPrimaryDeadlineState();
 
 	if (!TraceLogger.IsValid())
 	{
@@ -404,6 +409,7 @@ void UHalloramaDeadlineSubsystem::SetDifficultyMode(EHalloramaDifficultyMode Mod
 	{
 		ScheduleOrClearTimer(Pair.Value);
 	}
+	BroadcastPrimaryDeadlineState();
 }
 
 void UHalloramaDeadlineSubsystem::SetInCutscene(bool bNowInCutscene)
@@ -421,6 +427,7 @@ void UHalloramaDeadlineSubsystem::SetInCutscene(bool bNowInCutscene)
 	{
 		ScheduleOrClearTimer(Pair.Value);
 	}
+	BroadcastPrimaryDeadlineState();
 }
 
 void UHalloramaDeadlineSubsystem::NotifyTeleportWarpElapsed(double WarpDurationSec)
@@ -569,10 +576,16 @@ void UHalloramaDeadlineSubsystem::RestoreActiveTimersFromLoad(const TArray<FHall
 		}
 		ActiveDeadlines.Add(Restored.DeadlineId, Restored);
 	}
+	RefreshDisplayHeartbeatTimer();
+	BroadcastPrimaryDeadlineState();
 }
 
 void UHalloramaDeadlineSubsystem::ClearAllActiveDeadlines()
 {
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(DisplayHeartbeatHandle);
+	}
 	TArray<FString> Keys;
 	ActiveDeadlines.GetKeys(Keys);
 	for (const FString& Key : Keys)
@@ -580,4 +593,80 @@ void UHalloramaDeadlineSubsystem::ClearAllActiveDeadlines()
 		CancelDeadline(Key, TEXT("clear_all"));
 	}
 	ActiveDeadlines.Empty();
+	BroadcastPrimaryDeadlineState();
+}
+
+bool UHalloramaDeadlineSubsystem::IsLiveGameplayWorld()
+{
+	return !IsRunningCommandlet() && !IsRunningDedicatedServer() && GEngine && GEngine->GameViewport != nullptr;
+}
+
+void UHalloramaDeadlineSubsystem::RefreshDisplayHeartbeatTimer()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	FTimerManager& TM = World->GetTimerManager();
+	if (ActiveDeadlines.Num() > 0 && IsLiveGameplayWorld())
+	{
+		if (!TM.IsTimerActive(DisplayHeartbeatHandle))
+		{
+			TM.SetTimer(
+				DisplayHeartbeatHandle,
+				this,
+				&UHalloramaDeadlineSubsystem::HandleDisplayHeartbeat,
+				0.1f,
+				true
+			);
+		}
+	}
+	else
+	{
+		TM.ClearTimer(DisplayHeartbeatHandle);
+	}
+}
+
+void UHalloramaDeadlineSubsystem::HandleDisplayHeartbeat()
+{
+	BroadcastPrimaryDeadlineState();
+}
+
+void UHalloramaDeadlineSubsystem::BroadcastPrimaryDeadlineState()
+{
+	FString DlId;
+	double Rem = 0.0;
+	double Dur = 0.0;
+	bool bPaused = false;
+	const bool bActive = GetPrimaryActiveDeadline(DlId, Rem, Dur, bPaused);
+	OnDeadlineStateChanged.Broadcast(DlId, bActive, Rem, bPaused, DifficultyMode);
+}
+
+bool UHalloramaDeadlineSubsystem::GetPrimaryActiveDeadline(
+	FString& OutDeadlineId,
+	double& OutRemainingSec,
+	double& OutDurationSec,
+	bool& OutPaused
+)
+{
+	if (ActiveDeadlines.Num() == 0)
+	{
+		OutDeadlineId.Empty();
+		OutRemainingSec = 0.0;
+		OutDurationSec = 0.0;
+		OutPaused = false;
+		return false;
+	}
+	TArray<FString> Keys;
+	ActiveDeadlines.GetKeys(Keys);
+	Keys.Sort();
+	FHalloramaActiveDeadlineState& State = ActiveDeadlines[Keys[0]];
+	SnapshotLiveRemaining(State);
+	const FHalloramaDeadlineDefinition* Def = Definitions.Find(State.DeadlineId);
+	OutDeadlineId = State.DeadlineId;
+	OutRemainingSec = State.RemainingSec;
+	OutDurationSec = Def ? Def->DurationSec : State.RemainingSec;
+	OutPaused = State.bPaused;
+	return true;
 }

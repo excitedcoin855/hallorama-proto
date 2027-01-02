@@ -37,9 +37,28 @@ def load_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def build_validator(schema_path: Path = DEFAULT_SCHEMA_PATH) -> Draft202012Validator:
-    schema = load_json(schema_path)
+_SCHEMA_CACHE: dict[tuple[Path, int, int], tuple[dict[str, Any], dict[str, Draft202012Validator]]] = {}
+
+
+def _get_cached_schema_and_validators(
+    schema_path: Path,
+) -> tuple[dict[str, Any], dict[str, Draft202012Validator]]:
+    resolved = schema_path.resolve()
+    st = resolved.stat()
+    key = (resolved, st.st_mtime_ns, st.st_size)
+    cached = _SCHEMA_CACHE.get(key)
+    if cached is not None:
+        return cached
+    schema = load_json(resolved)
     Draft202012Validator.check_schema(schema)
+    entry: tuple[dict[str, Any], dict[str, Draft202012Validator]] = (schema, {})
+    _SCHEMA_CACHE.clear()
+    _SCHEMA_CACHE[key] = entry
+    return entry
+
+
+def build_validator(schema_path: Path = DEFAULT_SCHEMA_PATH) -> Draft202012Validator:
+    schema, _ = _get_cached_schema_and_validators(schema_path)
     return Draft202012Validator(schema)
 
 
@@ -61,13 +80,18 @@ def _schema_errors_for_def(
     def_name: str,
     doc: Any,
     label: str,
+    validator_cache: dict[str, Draft202012Validator] | None = None,
 ) -> list[str]:
-    subschema = {
-        "$schema": schema.get("$schema", "https://json-schema.org/draft/2020-12/schema"),
-        "$defs": schema["$defs"],
-        "$ref": f"#/$defs/{def_name}",
-    }
-    validator = Draft202012Validator(subschema)
+    validator = validator_cache.get(def_name) if validator_cache is not None else None
+    if validator is None:
+        subschema = {
+            "$schema": schema.get("$schema", "https://json-schema.org/draft/2020-12/schema"),
+            "$defs": schema["$defs"],
+            "$ref": f"#/$defs/{def_name}",
+        }
+        validator = Draft202012Validator(subschema)
+        if validator_cache is not None:
+            validator_cache[def_name] = validator
     errors: list[str] = []
     for err in sorted(validator.iter_errors(doc), key=lambda e: list(e.absolute_path)):
         path_str = ".".join(str(p) for p in err.absolute_path) or "<root>"
@@ -159,8 +183,7 @@ def validate_data_dir(
     if not data_dir.exists() or not data_dir.is_dir():
         return [f"data directory does not exist: {data_dir}"], counts
 
-    schema = load_json(schema_path)
-    Draft202012Validator.check_schema(schema)
+    schema, def_validators = _get_cached_schema_and_validators(schema_path)
 
     world_vars_path = data_dir / "world_vars.json"
     variables: dict[str, dict[str, Any]] = {}
@@ -176,7 +199,7 @@ def validate_data_dir(
             counts["world_vars"] = 1
             wv_label = str(world_vars_path)
             _check_path_hygiene(wv_label, wv_doc, errors)
-            errors.extend(_schema_errors_for_def(schema, "world_vars_doc", wv_doc, wv_label))
+            errors.extend(_schema_errors_for_def(schema, "world_vars_doc", wv_doc, wv_label, def_validators))
             if isinstance(wv_doc, dict):
                 for section in ("variables", "dynamic_variables"):
                     sec_map = wv_doc.get(section)
@@ -205,7 +228,7 @@ def validate_data_dir(
         if m_doc is not None:
             counts["assets_manifest"] = 1
             _check_path_hygiene(m_label, m_doc, errors)
-            errors.extend(_schema_errors_for_def(schema, "assets_manifest_doc", m_doc, m_label))
+            errors.extend(_schema_errors_for_def(schema, "assets_manifest_doc", m_doc, m_label, def_validators))
             if isinstance(m_doc, dict) and isinstance(m_doc.get("assets"), list):
                 for item in m_doc["assets"]:
                     if isinstance(item, dict) and isinstance(item.get("asset_id"), str):
@@ -231,7 +254,7 @@ def validate_data_dir(
                 continue
             counts[subdir] += 1
             _check_path_hygiene(label, doc, errors)
-            errors.extend(_schema_errors_for_def(schema, def_name, doc, label))
+            errors.extend(_schema_errors_for_def(schema, def_name, doc, label, def_validators))
             if isinstance(doc, dict):
                 if doc.get("schema_type") != expected_type:
                     errors.append(
@@ -260,7 +283,7 @@ def validate_data_dir(
                 continue
             counts[subdir] += 1
             _check_path_hygiene(label, doc, errors)
-            errors.extend(_schema_errors_for_def(schema, def_name, doc, label))
+            errors.extend(_schema_errors_for_def(schema, def_name, doc, label, def_validators))
             if isinstance(doc, dict):
                 if doc.get("schema_type") != expected_type:
                     errors.append(

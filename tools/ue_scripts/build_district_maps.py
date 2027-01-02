@@ -38,6 +38,12 @@ DEFAULT_PLAYER_STARTS = {
     "D12": (unreal.Vector(-150, 0, 110), unreal.Vector(500, 0, 60)),
 }
 
+# Sky-Warp pad placements for the vertical slice districts.
+DEFAULT_WARP_PADS = {
+    "D01": [(unreal.Vector(0, -260, 0), "D12", "Sky-Warp to Spire")],
+    "D12": [(unreal.Vector(-180, -240, 0), "D01", "Sky-Warp to Foundry")],
+}
+
 
 def _repo_root():
     return os.path.abspath(os.path.join(unreal.Paths.project_dir(), ".."))
@@ -151,7 +157,25 @@ def _spawn_entity_actor(actor_sub, entity_doc, loc):
         smc.set_collision_enabled(
             unreal.CollisionEnabled.QUERY_AND_PHYSICS if intact_col else unreal.CollisionEnabled.NO_COLLISION
         )
+    try:
+        act.configure_default_interaction()
+    except Exception as exc:
+        unreal.log_warning(f"[HALLORAMA] configure_default_interaction skipped on {eid}: {exc}")
     return act
+
+
+def _spawn_warp_pad(actor_sub, district_id, loc, target_district_id, prompt_label):
+    pad = actor_sub.spawn_actor_from_class(unreal.HalloramaWarpPadActor, loc)
+    if not pad:
+        raise RuntimeError(f"Failed spawning AHalloramaWarpPadActor in {district_id} -> {target_district_id}")
+    pad.set_actor_label(f"{district_id}_WarpPad_To_{target_district_id}")
+    pad.set_editor_property("target_district_id", target_district_id)
+    pad.set_editor_property("prompt_label", prompt_label)
+    try:
+        pad.sync_pad_config()
+    except Exception as exc:
+        unreal.log_warning(f"[HALLORAMA] sync_pad_config warning on {district_id} pad: {exc}")
+    return pad
 
 
 def _build_or_skip_district(repo_root, dist_doc, entities_by_id, force_overwrite=False):
@@ -203,6 +227,15 @@ def _build_or_skip_district(repo_root, dist_doc, entities_by_id, force_overwrite
     world = editor_sub.get_editor_world()
     if not unreal.HalloramaEditorMapUtils.set_level_use_external_actors(world, True):
         raise RuntimeError(f"Failed enabling OFPA on {map_path}")
+
+    # Assign AHalloramaGameMode via WorldSettings so Play-In-Editor spawns the playable slice directly.
+    try:
+        ws = world.get_world_settings()
+        if ws and hasattr(unreal, "HalloramaGameMode"):
+            gm_cls = unreal.HalloramaGameMode.static_class() if hasattr(unreal.HalloramaGameMode, "static_class") else unreal.HalloramaGameMode
+            ws.set_editor_property("default_game_mode", gm_cls)
+    except Exception as exc:
+        unreal.log_warning(f"[HALLORAMA] Could not set default_game_mode on {map_path}: {exc}")
 
     atm = dist_doc["atmosphere"]
 
@@ -279,6 +312,9 @@ def _build_or_skip_district(repo_root, dist_doc, entities_by_id, force_overwrite
     for eid, loc in _default_placements_for(dist_doc):
         if eid in entities_by_id:
             _spawn_entity_actor(actor_sub, entities_by_id[eid], loc)
+
+    for pad_loc, target_did, pad_label in DEFAULT_WARP_PADS.get(did, []):
+        _spawn_warp_pad(actor_sub, did, pad_loc, target_did, pad_label)
 
     # Frame the Editor viewport camera toward the primary landmark
     cam_origin = ps_loc + unreal.Vector(0.0, 0.0, 120.0)

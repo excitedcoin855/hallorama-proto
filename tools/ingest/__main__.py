@@ -23,6 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tri-budget", type=int, default=600)
     parser.add_argument("--target-max-dim", type=float, default=2.4)
     parser.add_argument("--blender-exe", default=None)
+    parser.add_argument("--role", default="voice", choices=["voice", "sfx", "music"])
     args = parser.parse_args(argv)
 
     if args.target == "phase2-batch":
@@ -42,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
             tri_budget=args.tri_budget,
             texture_size=args.texture_size,
             blender_exe=args.blender_exe,
+            audio_role=args.role,
         )
     print(json.dumps(report, indent=2))
     return 0

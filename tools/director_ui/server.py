@@ -75,6 +75,7 @@ class IngestRequest(BaseModel):
     target_max_dim: float = Field(default=2.4, gt=0.1, le=50.0)
     tri_budget: int = Field(default=600, ge=16, le=10000)
     texture_size: int = Field(default=256)
+    audio_role: str = Field(default="voice")
 
 
 class SyncUERequest(BaseModel):
@@ -327,12 +328,24 @@ def create_app(
             raise HTTPException(status_code=400, detail="filename must be a bare filename inside inbox/")
         safe_resolve_under(ctx.inbox_dir, req.filename)
         try:
-            result = ingest_single_inbox_drop(
-                req.filename,
-                target_max_dim=req.target_max_dim,
-                tri_budget=req.tri_budget,
-                texture_size=req.texture_size,
-            )
+            ext = Path(req.filename).suffix.lower()
+            if ext in {".wav", ".ogg", ".mp3", ".webm", ".flac"}:
+                from tools.ingest.audio_ingest import ingest_audio_drop
+                result = ingest_audio_drop(
+                    req.filename,
+                    role=req.audio_role,
+                    inbox_dir=ctx.inbox_dir,
+                    assets_audio_dir=ctx.assets_dir / "audio",
+                    manifest_path=ctx.assets_manifest_path,
+                )
+            else:
+                result = ingest_single_inbox_drop(
+                    req.filename,
+                    target_max_dim=req.target_max_dim,
+                    tri_budget=req.tri_budget,
+                    texture_size=req.texture_size,
+                    audio_role=req.audio_role,
+                )
             return {"ok": True, "result": result}
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc

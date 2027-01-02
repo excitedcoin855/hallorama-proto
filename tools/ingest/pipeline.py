@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
+from tools.ingest.audio_ingest import ingest_audio_drop, upsert_assets_manifest
 from tools.ingest.config import (
     ASSETS_MESHES_DIR,
     ASSETS_TEXTURES_DIR,
+    AUDIO_EXTS,
     CATEGORY_TRI_BUDGETS,
+    DATA_ASSETS_MANIFEST_PATH,
     DATA_DIR,
     DATA_ENTITIES_DIR,
     DEFAULT_BLENDER_EXE,
@@ -59,28 +64,32 @@ def run_blender_normalize(
     target_max_dim: float = 2.4,
     tri_budget: int = 600,
     blender_exe: str | None = None,
+    extract_textures_dir: Path | None = None,
 ) -> dict[str, Any]:
     _assert_inside(src_mesh, INBOX_DIR)
     _assert_inside(dst_mesh, ASSETS_MESHES_DIR)
 
     blender = blender_exe or os.environ.get("BLENDER_EXE", DEFAULT_BLENDER_EXE)
     bpy_script = REPO_ROOT / "tools" / "ingest" / "blender_normalize_mesh.py"
+    cmd = [
+        blender,
+        "--background",
+        "--python",
+        str(bpy_script),
+        "--",
+        "--src",
+        str(src_mesh),
+        "--dst",
+        str(dst_mesh),
+        "--target-max-dim",
+        str(target_max_dim),
+        "--tri-budget",
+        str(tri_budget),
+    ]
+    if extract_textures_dir is not None:
+        cmd.extend(["--extract-textures-dir", str(extract_textures_dir)])
     proc = subprocess.run(
-        [
-            blender,
-            "--background",
-            "--python",
-            str(bpy_script),
-            "--",
-            "--src",
-            str(src_mesh),
-            "--dst",
-            str(dst_mesh),
-            "--target-max-dim",
-            str(target_max_dim),
-            "--tri-budget",
-            str(tri_budget),
-        ],
+        cmd,
         check=True,
         capture_output=True,
         text=True,
@@ -400,8 +409,9 @@ def ingest_single_inbox_drop(
     tri_budget: int = 600,
     texture_size: int = DEFAULT_TEXTURE_SIZE,
     blender_exe: str | None = None,
+    audio_role: str = "voice",
 ) -> dict[str, Any]:
-    """Ingest a single raw .glb/.fbx or .png file from inbox/ into assets/."""
+    """Ingest a single raw .glb/.fbx, .png, or audio file from inbox/ into assets/."""
     if Path(filename).name != filename:
         raise ValueError("Invalid filename (must be a bare filename inside inbox/)")
     src = _assert_inside(INBOX_DIR / filename, INBOX_DIR)
@@ -413,10 +423,48 @@ def ingest_single_inbox_drop(
     if stem.startswith("raw_"):
         stem = stem[4:]
 
+    if ext in AUDIO_EXTS:
+        return ingest_audio_drop(filename, role=audio_role)
+
     if ext in (".glb", ".gltf", ".fbx"):
         dst = _assert_inside(ASSETS_MESHES_DIR / f"{stem}.glb", ASSETS_MESHES_DIR)
-        stats = run_blender_normalize(src, dst, target_max_dim, tri_budget, blender_exe)
-        return {"kind": "mesh", "output": f"assets/meshes/{dst.name}", "stats": stats}
+        crunched_textures: list[dict[str, Any]] = []
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            stats = run_blender_normalize(
+                src, dst, target_max_dim, tri_budget, blender_exe,
+                extract_textures_dir=Path(tmp_dir),
+            )
+            for item in stats.get("extracted_textures") or []:
+                raw_tex = Path(str(item.get("raw_path", "")))
+                role = str(item.get("role", "albedo"))
+                if raw_tex.exists():
+                    out_name = f"{stem}.png" if role == "albedo" else f"{stem}_emissive.png"
+                    tex_dst = _assert_inside(ASSETS_TEXTURES_DIR / out_name, ASSETS_TEXTURES_DIR)
+                    tex_sz = 128 if role == "emissive" else texture_size
+                    dither = 0.04 if role == "emissive" else DEFAULT_DITHER_STRENGTH
+                    t_stats = crunch_texture(raw_tex, tex_dst, size=tex_sz, dither_strength=dither)
+                    t_bytes = tex_dst.read_bytes()
+                    upsert_assets_manifest(DATA_ASSETS_MANIFEST_PATH, {
+                        "asset_id": f"textures.{tex_dst.stem}",
+                        "kind": "texture",
+                        "storage_mode": "repo_lfs",
+                        "repo_path": f"assets/textures/{tex_dst.name}",
+                        "sha256": hashlib.sha256(t_bytes).hexdigest(),
+                        "bytes": len(t_bytes),
+                        "tags": ["embedded_extract", role],
+                    })
+                    crunched_textures.append({"role": role, "output": f"assets/textures/{tex_dst.name}", "stats": t_stats})
+        m_bytes = dst.read_bytes()
+        upsert_assets_manifest(DATA_ASSETS_MANIFEST_PATH, {
+            "asset_id": f"meshes.{dst.stem}",
+            "kind": "mesh",
+            "storage_mode": "repo_lfs",
+            "repo_path": f"assets/meshes/{dst.name}",
+            "sha256": hashlib.sha256(m_bytes).hexdigest(),
+            "bytes": len(m_bytes),
+            "tags": ["ingest_drop"],
+        })
+        return {"kind": "mesh", "output": f"assets/meshes/{dst.name}", "stats": stats, "extracted_textures": crunched_textures}
     if ext == ".png":
         dst = _assert_inside(ASSETS_TEXTURES_DIR / f"{stem}.png", ASSETS_TEXTURES_DIR)
         stats = crunch_texture(src, dst, size=texture_size, dither_strength=DEFAULT_DITHER_STRENGTH)

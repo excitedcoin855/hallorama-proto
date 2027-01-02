@@ -11,6 +11,14 @@ class UHalloramaSkyWarpSubsystem;
 class UHalloramaDeadlineSubsystem;
 class FHalloramaTraceLogger;
 
+DECLARE_MULTICAST_DELEGATE_FourParams(
+	FOnHalloramaSaveEvent,
+	const FString& /*EventType*/,
+	int32 /*SlotOrNegative*/,
+	bool /*bClampedMidWarp*/,
+	const FString& /*Message*/
+);
+
 /**
  * Atomic JSON save subsystem implementing:
  * - 5-slot rolling quicksave ring (slots 0..4, save_type="quick_ring")
@@ -90,6 +98,11 @@ public:
 		FString& OutError
 	);
 
+	void SetPendingRestoreTransform(const FVector& Location, const FRotator& Rotation);
+	bool ConsumePendingRestoreTransform(FVector& OutLocation, FRotator& OutRotation);
+
+	FOnHalloramaSaveEvent OnSaveEvent;
+
 private:
 	UHalloramaWorldStateSubsystem* ResolveWorldState() const;
 	UHalloramaDeadlineSubsystem* ResolveDeadlineSubsystem() const;
@@ -113,6 +126,9 @@ private:
 	int32 NextRingSlot = 0;
 	int32 SaveSequence = 0;
 	FString LastSaveId;
+	bool bHasPendingRestoreTransform = false;
+	FVector PendingRestoreLocation = FVector::ZeroVector;
+	FRotator PendingRestoreRotation = FRotator::ZeroRotator;
 
 	TWeakObjectPtr<UHalloramaWorldStateSubsystem> WorldStateOverride;
 	TWeakObjectPtr<UHalloramaFogControllerComponent> FogControllerPtr;

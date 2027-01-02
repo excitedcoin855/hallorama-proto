@@ -49,6 +49,15 @@ struct HALLORAMAPROTO_API FHalloramaActiveDeadlineState
 	FDelegateHandle SuccessSubHandle;
 };
 
+DECLARE_MULTICAST_DELEGATE_FiveParams(
+	FOnHalloramaDeadlineStateChanged,
+	const FString& /*DeadlineId*/,
+	bool /*bActive*/,
+	double /*RemainingSec*/,
+	bool /*bPaused*/,
+	EHalloramaDifficultyMode /*DifficultyMode*/
+);
+
 /**
  * Two-clock T_m Mission Deadline runtime (zero Tick polling).
  *
@@ -103,7 +112,16 @@ public:
 
 	void ClearAllActiveDeadlines();
 
+	/** Returns primary active deadline snapshot for pure-Slate HUD display. */
+	bool GetPrimaryActiveDeadline(FString& OutDeadlineId, double& OutRemainingSec, double& OutDurationSec, bool& OutPaused);
+
+	FOnHalloramaDeadlineStateChanged OnDeadlineStateChanged;
+
 private:
+	static bool IsLiveGameplayWorld();
+	void RefreshDisplayHeartbeatTimer();
+	void HandleDisplayHeartbeat();
+	void BroadcastPrimaryDeadlineState();
 	UHalloramaWorldStateSubsystem* ResolveWorldState() const;
 	void SnapshotLiveRemaining(FHalloramaActiveDeadlineState& State);
 	void ScheduleOrClearTimer(FHalloramaActiveDeadlineState& State);
@@ -119,6 +137,7 @@ private:
 
 	EHalloramaDifficultyMode DifficultyMode = EHalloramaDifficultyMode::Normal;
 	bool bInCutscene = false;
+	FTimerHandle DisplayHeartbeatHandle;
 
 	TWeakObjectPtr<UHalloramaWorldStateSubsystem> WorldStateOverride;
 	TSharedPtr<FHalloramaTraceLogger> TraceLogger;
