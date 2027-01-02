@@ -1,0 +1,10 @@
+{
+  "schema_type": "cartridge",
+  "schema_version": "2.0.0",
+  "cartridge_id": "quinoxica",
+  "display_name": "Quinoxica",
+  "starter_district": "Q01",
+  "map_prefix": "L_Q",
+  "codex_id": "CODEX_QUINOXICA_CORE",
+  "description": "Clean blank Quinoxica cartridge seeded with The Swavasista chronicle and starter district Q01."
+}

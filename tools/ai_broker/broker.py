@@ -173,6 +173,9 @@ class VramJobBroker:
         except OSError:
             pass
 
+    def is_unreal_running(self) -> bool:
+        return bool(self._is_unreal_running())
+
     def submit_job(
         self,
         kind: str,

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "HalloramaTypes.h"
 #include "HalloramaWorldStateSubsystem.generated.h"
@@ -15,12 +16,19 @@ DECLARE_MULTICAST_DELEGATE_FourParams(
 	const FString& /*Reason*/
 );
 
+DECLARE_MULTICAST_DELEGATE_TwoParams(
+	FOnHalloramaGameplayTagChanged,
+	FName /*TagName*/,
+	bool /*bAdded*/
+);
+
 /**
- * Single-source-of-truth runtime store for uint8 (0..255) world variables.
+ * Single-source-of-truth runtime store for uint8 (0..255) world variables + dynamic GameplayTags.
  *
- * - One-way push loaded from ../data/world_vars.json.
+ * - One-way push loaded from active cartridge's world_vars.json (ResolveActiveDataDir()).
  * - Strictly dirty-flag subscription dispatch (zero per-frame polling).
- * - Enforces echo vs locked persistence rules.
+ * - Supports legacy AB/AC/LA/SV AND arbitrary sparse dynamic FName keys (ADR-005).
+ * - Canonical TSet<FName> tag store mirrored safely into FGameplayTagContainer (bErrorIfNotFound=false).
  */
 UCLASS()
 class HALLORAMAPROTO_API UHalloramaWorldStateSubsystem : public UGameInstanceSubsystem
@@ -31,13 +39,10 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
-	/** Loads canonical variable definitions one-way from world_vars.json. */
 	bool LoadDefinitionsFromFile(const FString& FilePath, FString& OutError);
-
-	/** Overrides the trace logger (primarily for isolated automated tests). */
 	void SetTraceLogger(TSharedPtr<FHalloramaTraceLogger> InLogger);
 
-	/** Mutates a world variable, firing subscribers only when the value changes. */
+	/** Mutates a defined or valid sparse dynamic variable; fires subscribers only on change. */
 	EHalloramaSetResult SetVar(
 		FName Key,
 		uint8 NewValue,
@@ -49,31 +54,42 @@ public:
 	bool HasVar(FName Key) const;
 	const FHalloramaVarDefinition* GetDefinition(FName Key) const;
 	TArray<FName> GetAllVarKeys() const;
+	static bool IsValidDynamicVarKey(FName Key);
+	static bool IsValidDynamicTagName(FName TagName);
 
-	/** Returns strictly non-zero world variables (uint8_nonzero 1..255) for delta saves. */
 	TMap<FName, uint8> ExportDeltaState() const;
-
-	/**
-	 * Restores a full snapshot (defaults = 0 + non-zero deltas) bypassing locked checks.
-	 * Fires dirty-flag subscribers strictly for variables whose value actually changed.
-	 */
 	void ApplySnapshotForLoad(const TMap<FName, uint8>& DeltaState, const FString& Reason);
 
-	/** Subscribe to mutations of one specific 2-letter variable key. */
+	// Dynamic GameplayTag API (safe for unregistered custom cartridge tags via TSet<FName>)
+	bool AddGameplayTag(FName TagName, const FString& Reason);
+	bool AddGameplayTag(FGameplayTag Tag, const FString& Reason);
+	bool RemoveGameplayTag(FName TagName, const FString& Reason);
+	bool RemoveGameplayTag(FGameplayTag Tag, const FString& Reason);
+	bool HasGameplayTag(FName TagName) const;
+	bool HasGameplayTag(FGameplayTag Tag) const;
+	TSet<FName> GetGameplayTagNames() const { return OwnedTagNames; }
+	const FGameplayTagContainer& GetGameplayTags() const { return MirroredGameplayTags; }
+	void ApplyGameplayTagsForLoad(const TSet<FName>& LoadedTagNames, const FString& Reason);
+	FDelegateHandle SubscribeTagChanged(FOnHalloramaGameplayTagChanged::FDelegate Delegate);
+	void UnsubscribeTagChanged(FDelegateHandle Handle);
+
 	FDelegateHandle SubscribeVar(FName Key, FOnHalloramaVarChanged::FDelegate Delegate);
 	void UnsubscribeVar(FName Key, FDelegateHandle Handle);
-
-	/** Wildcard observer for diagnostics / UI refresh (still strictly event-driven). */
 	FDelegateHandle SubscribeAnyVar(FOnHalloramaVarChanged::FDelegate Delegate);
 	void UnsubscribeAnyVar(FDelegateHandle Handle);
 
-	/** Compact single-line summary of non-zero delta state. */
 	FString FormatDeltaSummary() const;
 
 private:
+	void RebuildMirroredTagContainer();
+	bool ParseVariableSection(const TSharedPtr<class FJsonObject>& SectionObj, bool bRequireTwoLetters, FString& OutError);
+
 	TMap<FName, FHalloramaVarDefinition> Definitions;
 	TMap<FName, uint8> Values;
+	TSet<FName> OwnedTagNames;
+	FGameplayTagContainer MirroredGameplayTags;
 	TMap<FName, FOnHalloramaVarChanged> KeySubscribers;
 	FOnHalloramaVarChanged AnyVarChanged;
+	FOnHalloramaGameplayTagChanged TagChangedDelegate;
 	TSharedPtr<FHalloramaTraceLogger> TraceLogger;
 };

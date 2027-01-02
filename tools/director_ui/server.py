@@ -20,7 +20,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from tools.ai_broker.broker import BrokerConfig, VramJobBroker
+from tools.director_ui.cartridges import (
+    DEMO_CARTRIDGE_ID,
+    get_active_cartridge_id,
+    resolve_cartridge_data_dir,
+)
 from tools.director_ui.routers.ai_broker_routes import build_ai_broker_router
+from tools.director_ui.routers.cartridges_routes import build_cartridges_router
 from tools.director_ui.routers.studio_workflows import build_studio_workflows_router
 from tools.director_ui.routers.v2_crud import build_v2_crud_router
 from tools.director_ui.storage import (
@@ -111,10 +117,22 @@ def create_app(
     inbox_dir: Path | None = None,
     logs_dir: Path | None = None,
     assets_dir: Path | None = None,
+    cartridges_root: Path | None = None,
+    active_cartridge: str | None = None,
     ai_adapter: str | None = None,
     is_unreal_running_fn: Callable[[], bool] | None = None,
 ) -> FastAPI:
-    resolved_data = Path(data_dir) if data_dir is not None else DATA_DIR
+    resolved_cartridges = Path(cartridges_root) if cartridges_root is not None else (REPO_ROOT / "games")
+    persist_active = cartridges_root is not None or data_dir is None
+    if data_dir is not None:
+        resolved_cartridge_id = active_cartridge or DEMO_CARTRIDGE_ID
+        resolved_data = Path(data_dir)
+    else:
+        resolved_cartridge_id = active_cartridge or get_active_cartridge_id(resolved_cartridges)
+        resolved_data = resolve_cartridge_data_dir(REPO_ROOT, resolved_cartridges, resolved_cartridge_id)
+        if not resolved_data.exists():
+            resolved_cartridge_id = DEMO_CARTRIDGE_ID
+            resolved_data = DATA_DIR
     resolved_inbox = Path(inbox_dir) if inbox_dir is not None else INBOX_DIR
     resolved_logs = Path(logs_dir) if logs_dir is not None else (REPO_ROOT / "logs")
     resolved_assets = Path(assets_dir) if assets_dir is not None else (REPO_ROOT / "assets")
@@ -136,6 +154,9 @@ def create_app(
         assets_dir=resolved_assets,
         logs_dir=resolved_logs,
         broker=broker,
+        cartridge_id=resolved_cartridge_id,
+        cartridges_root=resolved_cartridges,
+        persist_active_cartridge=persist_active,
     )
 
     @asynccontextmanager
@@ -407,7 +428,8 @@ def create_app(
             raise HTTPException(status_code=403, detail="Only assets/meshes, textures, and audio are served")
         return FileResponse(str(target))
 
-    # Mount Milestone 2 v2 CRUD, composite workflows, and AI VRAM broker routers
+    # Mount Milestone 2 v2 CRUD, cartridges, composite workflows, and AI VRAM broker routers
+    app.include_router(build_cartridges_router(ctx))
     app.include_router(build_v2_crud_router(ctx))
     app.include_router(build_studio_workflows_router(ctx))
     app.include_router(build_ai_broker_router(ctx))

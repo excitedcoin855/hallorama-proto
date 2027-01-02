@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "HalloramaTypes.h"
 #include "HalloramaEntityActor.generated.h"
 
 class UStaticMeshComponent;
@@ -47,6 +48,21 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama")
 	TArray<FHalloramaEntityStateVisual> StateVisuals;
+
+	// Optional v2 metadata parsed one-way from entity JSON
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Meta")
+	FString EntityKind;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Meta")
+	TMap<FName, float> Stats;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Meta")
+	TArray<FString> DestructionRuleIds;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Meta")
+	TArray<FName> EntityGameplayTagNames;
+
+	FHalloramaEntityInteractionConfig InteractionConfig;
 
 	/** Binds explicitly to a WorldStateSubsystem (also called automatically in BeginPlay). */
 	void BindWorldState(UHalloramaWorldStateSubsystem* InWorldState);

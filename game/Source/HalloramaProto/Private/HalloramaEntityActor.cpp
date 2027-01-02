@@ -246,8 +246,101 @@ bool AHalloramaEntityActor::ConfigureFromEntityJson(const FString& EntityJsonPat
 		Visual.Material = Cast<UMaterialInterface>(StaticLoadObject(UMaterialInterface::StaticClass(), nullptr, *MatPath));
 	}
 
+	// Optional v2 metadata: entity_kind, stats, destruction_rule_ids, gameplay_tags, interaction
+	EntityKind.Empty();
+	Root->TryGetStringField(TEXT("entity_kind"), EntityKind);
+
+	Stats.Empty();
+	const TSharedPtr<FJsonObject>* StatsObjPtr = nullptr;
+	if (Root->TryGetObjectField(TEXT("stats"), StatsObjPtr) && StatsObjPtr)
+	{
+		for (const TPair<FString, TSharedPtr<FJsonValue>>& SP : (*StatsObjPtr)->Values)
+		{
+			double Num = 0.0;
+			if (SP.Value.IsValid() && SP.Value->TryGetNumber(Num))
+			{
+				Stats.Add(FName(*SP.Key), static_cast<float>(Num));
+			}
+		}
+	}
+
+	DestructionRuleIds.Empty();
+	const TArray<TSharedPtr<FJsonValue>>* DrArrPtr = nullptr;
+	if (Root->TryGetArrayField(TEXT("destruction_rule_ids"), DrArrPtr) && DrArrPtr)
+	{
+		for (const TSharedPtr<FJsonValue>& Val : *DrArrPtr)
+		{
+			if (Val.IsValid() && Val->Type == EJson::String)
+			{
+				DestructionRuleIds.Add(Val->AsString());
+			}
+		}
+	}
+
+	EntityGameplayTagNames.Empty();
+	const TArray<TSharedPtr<FJsonValue>>* TagArrPtr = nullptr;
+	if (Root->TryGetArrayField(TEXT("gameplay_tags"), TagArrPtr) && TagArrPtr)
+	{
+		for (const TSharedPtr<FJsonValue>& Val : *TagArrPtr)
+		{
+			if (Val.IsValid() && Val->Type == EJson::String)
+			{
+				EntityGameplayTagNames.Add(FName(*Val->AsString()));
+			}
+		}
+	}
+
+	InteractionConfig = FHalloramaEntityInteractionConfig();
+	const TSharedPtr<FJsonObject>* IntObjPtr = nullptr;
+	if (Root->TryGetObjectField(TEXT("interaction"), IntObjPtr) && IntObjPtr)
+	{
+		InteractionConfig.bHasExplicitConfig = true;
+		FString ActionStr;
+		if ((*IntObjPtr)->TryGetStringField(TEXT("action_type"), ActionStr))
+		{
+			const FString Lower = ActionStr.ToLower();
+			if (Lower == TEXT("sky_warp")) InteractionConfig.ActionType = EHalloramaInteractAction::SkyWarp;
+			else if (Lower == TEXT("aria_rescue_or_beacon")) InteractionConfig.ActionType = EHalloramaInteractAction::AriaRescueOrBeacon;
+			else if (Lower == TEXT("signal")) InteractionConfig.ActionType = EHalloramaInteractAction::EmitSignal;
+			else if (Lower == TEXT("cutscene")) InteractionConfig.ActionType = EHalloramaInteractAction::PlayCutscene;
+			else InteractionConfig.ActionType = EHalloramaInteractAction::SetWorldVar;
+		}
+		(*IntObjPtr)->TryGetStringField(TEXT("label"), InteractionConfig.Label);
+		FString TvStr;
+		if ((*IntObjPtr)->TryGetStringField(TEXT("target_var"), TvStr) && !TvStr.IsEmpty())
+		{
+			InteractionConfig.TargetVarKey = FName(*TvStr);
+		}
+		double TargetVal = 1.0;
+		if ((*IntObjPtr)->TryGetNumberField(TEXT("target_value"), TargetVal))
+		{
+			InteractionConfig.TargetStateValue = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(TargetVal), 0, 255));
+		}
+		(*IntObjPtr)->TryGetStringField(TEXT("trigger_deadline_id"), InteractionConfig.TriggerDeadlineId);
+		(*IntObjPtr)->TryGetStringField(TEXT("trigger_cutscene_id"), InteractionConfig.TriggerCutsceneId);
+		(*IntObjPtr)->TryGetStringField(TEXT("target_district_id"), InteractionConfig.TargetDistrictId);
+		(*IntObjPtr)->TryGetStringField(TEXT("emit_signal_id"), InteractionConfig.EmitSignalId);
+		double WarpSec = 0.8;
+		if ((*IntObjPtr)->TryGetNumberField(TEXT("warp_duration_sec"), WarpSec))
+		{
+			InteractionConfig.WarpDurationSec = static_cast<float>(WarpSec);
+		}
+		double Radius = 220.0;
+		if ((*IntObjPtr)->TryGetNumberField(TEXT("trigger_radius"), Radius))
+		{
+			InteractionConfig.TriggerRadius = static_cast<float>(Radius);
+		}
+	}
+
 	CurrentAppliedState = 255;
-	ConfigureDefaultInteraction();
+	if (InteractionConfig.bHasExplicitConfig && InteractableComponent)
+	{
+		InteractableComponent->ApplyInteractionConfig(InteractionConfig);
+	}
+	else
+	{
+		ConfigureDefaultInteraction();
+	}
 	return true;
 }
 

@@ -19,8 +19,7 @@ void UHalloramaDeadlineSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 	TraceLogger = FHalloramaTraceLogger::GetDefault();
 
 	FString Err;
-	const FString MissionsDir = FPaths::Combine(HalloramaRepoPaths::GetRepoRoot(), TEXT("data"), TEXT("missions"));
-	if (!LoadMissionsFromDir(MissionsDir, Err))
+	if (!LoadMissionsFromDir(HalloramaRepoPaths::GetMissionsDir(), Err))
 	{
 		UE_LOG(LogHallorama, Error, TEXT("DeadlineSubsystem failed loading missions: %s"), *Err);
 	}

@@ -210,3 +210,22 @@ button.danger { background: #6b1d24; color: #fecaca; border: 1px solid #9b2c2c; 
 }
 .toast.err { background: #4a151b; border-color: #ef4444; color: #fecaca; }
 .subtabs { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+
+/* Phase 7: Cartridge selector, Build & Play, and The Swavasista spawn rows */
+#cartridge-select {
+  background: #132235;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+#btn-build-play {
+  border-color: #22d3ee;
+  color: #67e8f9;
+}
+.swavasista-entry {
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  margin-top: 8px;
+  padding-top: 8px;
+}

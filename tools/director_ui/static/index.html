@@ -12,6 +12,8 @@
       <h1>Hallorama Studio v3</h1>
       <span id="validation-badge" class="badge">Checking...</span>
       <span id="ai-status-pill" class="badge muted-bg">VRAM: 12GB</span>
+      <select id="cartridge-select" aria-label="Active Game Cartridge" title="Switch Game Cartridge"></select>
+      <button id="btn-new-cartridge" class="secondary">+ New Game</button>
     </div>
     <nav class="studio-tabs" aria-label="Studio Tabs">
       <button data-tab="atlas" class="nav-tab active">1. World Atlas</button>
@@ -20,9 +22,10 @@
       <button data-tab="destruction" class="nav-tab">4. Destruction</button>
       <button data-tab="entities" class="nav-tab">5. Entities &amp; Vault</button>
       <button data-tab="placement" class="nav-tab">6. Placement &amp; Anim</button>
-      <button data-tab="authoring" class="nav-tab">7. Story / GAS / AI</button>
+      <button data-tab="authoring" class="nav-tab">7. Swavasista / GAS / AI</button>
     </nav>
     <div class="header-actions">
+      <button id="btn-build-play" class="secondary">Build &amp; Play</button>
       <button id="btn-sync-ue" class="primary">Push to UE</button>
     </div>
   </header>
@@ -51,7 +54,7 @@
   <!-- TAB 6: Placement & Animation Composer -->
   <main id="tab-placement" class="tab-view two-col"></main>
 
-  <!-- TAB 7: Story Bible, Dialogue Trees, GAS Abilities, StateTree AI & Broker Queue -->
+  <!-- TAB 7: The Swavasista, Dialogue Trees, GAS Abilities, StateTree AI & Broker Queue -->
   <main id="tab-authoring" class="tab-view two-col-wide"></main>
 
   <script type="module" src="/static/js/main.js"></script>

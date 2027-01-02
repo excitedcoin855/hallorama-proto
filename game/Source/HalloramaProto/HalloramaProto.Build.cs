@@ -16,7 +16,8 @@ public class HalloramaProto : ModuleRules
 			"JsonUtilities",
 			"Slate",
 			"SlateCore",
-			"EnhancedInput"
+			"EnhancedInput",
+			"GameplayTags"
 		});
 	}
 }

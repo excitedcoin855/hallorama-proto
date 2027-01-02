@@ -1,6 +1,11 @@
 #include "HalloramaTypes.h"
-#include "Misc/Paths.h"
+#include "Dom/JsonObject.h"
+#include "HAL/FileManager.h"
 #include "Misc/DateTime.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 bool FHalloramaVarCondition::Evaluate(uint8 CurrentValue) const
 {
@@ -109,19 +114,87 @@ FLinearColor HalloramaStringUtil::ParseHexColor(const FString& HexStr, const FLi
 	return FLinearColor::FromSRGBColor(Parsed);
 }
 
+namespace
+{
+	FString GDataDirOverrideForTest;
+}
+
 FString HalloramaRepoPaths::GetRepoRoot()
 {
 	return FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("..")));
 }
 
+void HalloramaRepoPaths::SetDataDirOverrideForTest(const FString& InDataDir)
+{
+	GDataDirOverrideForTest = InDataDir;
+}
+
+void HalloramaRepoPaths::ClearDataDirOverrideForTest()
+{
+	GDataDirOverrideForTest.Empty();
+}
+
+FString HalloramaRepoPaths::ResolveActiveDataDir()
+{
+	if (!GDataDirOverrideForTest.IsEmpty())
+	{
+		return GDataDirOverrideForTest;
+	}
+	const FString Root = GetRepoRoot();
+	const FString DefaultData = FPaths::Combine(Root, TEXT("data"));
+	const FString ActiveCfg = FPaths::Combine(Root, TEXT("games"), TEXT("active_cartridge.json"));
+	FString Raw;
+	if (!FFileHelper::LoadFileToString(Raw, *ActiveCfg))
+	{
+		return DefaultData;
+	}
+	TSharedPtr<FJsonObject> Obj;
+	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Raw);
+	if (!FJsonSerializer::Deserialize(Reader, Obj) || !Obj.IsValid())
+	{
+		return DefaultData;
+	}
+	FString Cid;
+	if (!Obj->TryGetStringField(TEXT("active_cartridge"), Cid) || Cid.IsEmpty() || Cid == TEXT("demo_vertical_slice"))
+	{
+		return DefaultData;
+	}
+	if (Cid.Contains(TEXT("..")) || Cid.Contains(TEXT("/")) || Cid.Contains(TEXT("\\")))
+	{
+		return DefaultData;
+	}
+	const FString CartData = FPaths::Combine(Root, TEXT("games"), Cid, TEXT("data"));
+	return IFileManager::Get().DirectoryExists(*CartData) ? CartData : DefaultData;
+}
+
 FString HalloramaRepoPaths::GetWorldVarsPath()
 {
-	return FPaths::Combine(GetRepoRoot(), TEXT("data"), TEXT("world_vars.json"));
+	return FPaths::Combine(ResolveActiveDataDir(), TEXT("world_vars.json"));
 }
 
 FString HalloramaRepoPaths::GetDistrictsDir()
 {
-	return FPaths::Combine(GetRepoRoot(), TEXT("data"), TEXT("districts"));
+	return FPaths::Combine(ResolveActiveDataDir(), TEXT("districts"));
+}
+
+FString HalloramaRepoPaths::GetEntitiesDir()
+{
+	return FPaths::Combine(ResolveActiveDataDir(), TEXT("entities"));
+}
+
+FString HalloramaRepoPaths::GetMissionsDir()
+{
+	return FPaths::Combine(ResolveActiveDataDir(), TEXT("missions"));
+}
+
+FString HalloramaRepoPaths::GetCutscenesDir()
+{
+	return FPaths::Combine(ResolveActiveDataDir(), TEXT("cutscenes"));
+}
+
+FString HalloramaRepoPaths::GetSignalsDir()
+{
+	return FPaths::Combine(ResolveActiveDataDir(), TEXT("signals"));
 }
 
 FString HalloramaRepoPaths::GetLogsDir()

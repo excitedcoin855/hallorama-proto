@@ -237,6 +237,8 @@ bool UHalloramaSaveSubsystem::SaveQuickRing(
 		Meta.ActiveTimers = ActiveTimers;
 	}
 	Meta.DeltaWorldState = WS->ExportDeltaState();
+	Meta.DynamicGameplayTagNames = WS->GetGameplayTagNames();
+	Meta.GameplayTags = WS->GetGameplayTags();
 
 	const FString TargetPath = GetQuickRingPath(Slot);
 	if (!WriteSaveAtomically(TargetPath, Meta, OutError))
@@ -322,6 +324,8 @@ bool UHalloramaSaveSubsystem::SaveDecisionAnchor(
 		Meta.ActiveTimers = ActiveTimers;
 	}
 	Meta.DeltaWorldState = WS->ExportDeltaState();
+	Meta.DynamicGameplayTagNames = WS->GetGameplayTagNames();
+	Meta.GameplayTags = WS->GetGameplayTags();
 
 	if (!WriteSaveAtomically(TargetPath, Meta, OutError))
 	{
@@ -425,6 +429,17 @@ bool UHalloramaSaveSubsystem::WriteSaveAtomically(
 		}
 	}
 	Root->SetObjectField(TEXT("world_state"), WsObj);
+	if (Meta.DynamicGameplayTagNames.Num() > 0)
+	{
+		TArray<FName> SortedTags = Meta.DynamicGameplayTagNames.Array();
+		SortedTags.Sort(FNameLexicalLess());
+		TArray<TSharedPtr<FJsonValue>> TagArr;
+		for (const FName& TName : SortedTags)
+		{
+			TagArr.Add(MakeShared<FJsonValueString>(TName.ToString()));
+		}
+		Root->SetArrayField(TEXT("gameplay_tags"), TagArr);
+	}
 	Root->SetStringField(TEXT("write_mode"), TEXT("atomic_tmp"));
 
 	FString JsonText;
@@ -726,8 +741,27 @@ bool UHalloramaSaveSubsystem::ReadAndApplySave(
 		}
 	}
 
+	const TSet<FName> EmptyTags;
+	const TArray<TSharedPtr<FJsonValue>>* TagArrPtr = nullptr;
+	if (Root->TryGetArrayField(TEXT("gameplay_tags"), TagArrPtr) && TagArrPtr)
+	{
+		for (const TSharedPtr<FJsonValue>& Val : *TagArrPtr)
+		{
+			if (Val.IsValid() && Val->Type == EJson::String)
+			{
+				const FName TagName(*Val->AsString());
+				if (UHalloramaWorldStateSubsystem::IsValidDynamicTagName(TagName))
+				{
+					Meta.DynamicGameplayTagNames.Add(TagName);
+				}
+			}
+		}
+	}
+
 	// Apply restored state atomically in memory.
 	WS->ApplySnapshotForLoad(Meta.DeltaWorldState, FString::Printf(TEXT("load_%s"), *Meta.SaveId));
+	WS->ApplyGameplayTagsForLoad(Meta.DynamicGameplayTagNames.Num() > 0 ? Meta.DynamicGameplayTagNames : EmptyTags, FString::Printf(TEXT("load_%s"), *Meta.SaveId));
+	Meta.GameplayTags = WS->GetGameplayTags();
 	CurrentDistrictId = Meta.DistrictId;
 	ActiveTimers = Meta.ActiveTimers;
 	if (UHalloramaDeadlineSubsystem* DL = ResolveDeadlineSubsystem())

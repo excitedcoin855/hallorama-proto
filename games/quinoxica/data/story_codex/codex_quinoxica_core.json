@@ -1,0 +1,19 @@
+{
+  "schema_type": "story_codex",
+  "schema_version": "2.0.0",
+  "codex_id": "CODEX_QUINOXICA_CORE",
+  "title": "The Swavasista — Quinoxica Core Chronicle",
+  "category": "lore",
+  "entries": [
+    {
+      "entry_id": "swavasista_prelude_01",
+      "heading": "Prelude: First Breath on the Threshold",
+      "text": "## The Swavasista\nBeneath the quiet veil of Quinoxica, the Goddess awaits the first authored thread. Use Spawn Linked Box to turn any chapter beat into a mission, entity, or dialogue tree.",
+      "gameplay_tags": [
+        "Story.Swavasista.Seeded"
+      ]
+    }
+  ],
+  "related_districts": ["Q01"],
+  "notes": "Seeded Goddess-led chronicle for the blank Quinoxica cartridge."
+}

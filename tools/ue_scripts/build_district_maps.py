@@ -89,8 +89,22 @@ def _count_files(directory):
     return total
 
 
-def _default_placements_for(dist_doc):
+def _default_placements_for(dist_doc, placement_boxes_for_district=None):
     did = dist_doc["district_id"]
+    if placement_boxes_for_district:
+        repo_scripts = os.path.dirname(os.path.abspath(__file__))
+        if repo_scripts not in sys.path:
+            sys.path.insert(0, repo_scripts)
+        from placement_math import expand_placement_box
+        expanded = []
+        for pb in placement_boxes_for_district:
+            for item in expand_placement_box(pb):
+                eid = item.get("entity_id")
+                if eid:
+                    lx, ly, lz = item["location"]
+                    expanded.append((eid, unreal.Vector(float(lx), float(ly), float(lz))))
+        if expanded:
+            return expanded
     if did in DEFAULT_PLACEMENTS:
         return [(eid, unreal.Vector(float(x), float(y), float(z))) for eid, (x, y, z) in DEFAULT_PLACEMENTS[did]]
     ent_ids = list(dist_doc.get("entities") or [])
@@ -157,10 +171,27 @@ def _spawn_entity_actor(actor_sub, entity_doc, loc):
         smc.set_collision_enabled(
             unreal.CollisionEnabled.QUERY_AND_PHYSICS if intact_col else unreal.CollisionEnabled.NO_COLLISION
         )
-    try:
-        act.configure_default_interaction()
-    except Exception as exc:
-        unreal.log_warning(f"[HALLORAMA] configure_default_interaction skipped on {eid}: {exc}")
+    interaction = entity_doc.get("interaction")
+    if isinstance(interaction, dict) and hasattr(act, "get_interactable_component"):
+        ic = act.get_interactable_component()
+        if ic:
+            ic.set_editor_property("interaction_enabled", True)
+            ic.set_editor_property("interact_label", str(interaction.get("label", "Interact")))
+            if interaction.get("target_var"):
+                ic.set_editor_property("target_var_key", interaction["target_var"])
+            if interaction.get("target_value") is not None:
+                ic.set_editor_property("target_state_value", int(interaction["target_value"]))
+            if interaction.get("emit_signal_id"):
+                ic.set_editor_property("emit_signal_id", str(interaction["emit_signal_id"]))
+            if interaction.get("trigger_cutscene_id"):
+                ic.set_editor_property("trigger_cutscene_id", str(interaction["trigger_cutscene_id"]))
+            if interaction.get("trigger_deadline_id"):
+                ic.set_editor_property("trigger_deadline_id", str(interaction["trigger_deadline_id"]))
+    else:
+        try:
+            act.configure_default_interaction()
+        except Exception as exc:
+            unreal.log_warning(f"[HALLORAMA] configure_default_interaction skipped on {eid}: {exc}")
     return act
 
 
@@ -178,7 +209,7 @@ def _spawn_warp_pad(actor_sub, district_id, loc, target_district_id, prompt_labe
     return pad
 
 
-def _build_or_skip_district(repo_root, dist_doc, entities_by_id, force_overwrite=False):
+def _build_or_skip_district(repo_root, dist_doc, entities_by_id, placement_boxes=None, force_overwrite=False):
     did = dist_doc["district_id"]
     map_path = dist_doc["ue_map_path"]
     umap_disk, ext_dir = _map_disk_paths(repo_root, map_path)
@@ -309,7 +340,8 @@ def _build_or_skip_district(repo_root, dist_doc, entities_by_id, force_overwrite
         if mi_taken:
             deck.static_mesh_component.set_material(0, mi_taken)
 
-    for eid, loc in _default_placements_for(dist_doc):
+    pb_list = [pb for pb in (placement_boxes or []) if pb.get("district_id") == did]
+    for eid, loc in _default_placements_for(dist_doc, pb_list):
         if eid in entities_by_id:
             _spawn_entity_actor(actor_sub, entities_by_id[eid], loc)
 
@@ -340,28 +372,42 @@ def _parse_args():
     parser.add_argument("--districts", nargs="*", default=None)
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--force-overwrite", action="store_true")
+    parser.add_argument("--data-dir", default=None, help="Optional cartridge data directory (defaults to <repo>/data).")
     return parser.parse_args(raw_argv)
 
 
 def main():
     args = _parse_args()
     repo_root = _repo_root()
+    data_dir = os.path.abspath(args.data_dir) if args.data_dir else os.path.join(repo_root, "data")
+    is_default_data = os.path.normcase(data_dir) == os.path.normcase(os.path.join(repo_root, "data"))
+    cart_suffix = "" if is_default_data else f"_{os.path.basename(os.path.dirname(data_dir))}"
 
     entities_by_id = {}
-    ent_dir = os.path.join(repo_root, "data", "entities")
-    for fname in sorted(os.listdir(ent_dir)):
-        if fname.endswith(".json"):
-            with open(os.path.join(ent_dir, fname), "r", encoding="utf-8") as fh:
-                doc = json.load(fh)
-                entities_by_id[doc["entity_id"]] = doc
+    ent_dir = os.path.join(data_dir, "entities")
+    if os.path.isdir(ent_dir):
+        for fname in sorted(os.listdir(ent_dir)):
+            if fname.endswith(".json"):
+                with open(os.path.join(ent_dir, fname), "r", encoding="utf-8") as fh:
+                    doc = json.load(fh)
+                    entities_by_id[doc["entity_id"]] = doc
 
-    dist_dir = os.path.join(repo_root, "data", "districts")
+    placement_boxes = []
+    pb_dir = os.path.join(data_dir, "placement_boxes")
+    if os.path.isdir(pb_dir):
+        for fname in sorted(os.listdir(pb_dir)):
+            if fname.endswith(".json"):
+                with open(os.path.join(pb_dir, fname), "r", encoding="utf-8") as fh:
+                    placement_boxes.append(json.load(fh))
+
+    dist_dir = os.path.join(data_dir, "districts")
     districts = {}
-    for fname in sorted(os.listdir(dist_dir)):
-        if fname.endswith(".json"):
-            with open(os.path.join(dist_dir, fname), "r", encoding="utf-8") as fh:
-                doc = json.load(fh)
-                districts[doc["district_id"]] = doc
+    if os.path.isdir(dist_dir):
+        for fname in sorted(os.listdir(dist_dir)):
+            if fname.endswith(".json"):
+                with open(os.path.join(dist_dir, fname), "r", encoding="utf-8") as fh:
+                    doc = json.load(fh)
+                    districts[doc["district_id"]] = doc
 
     if args.all or not args.districts:
         target_ids = sorted(districts.keys())
@@ -373,7 +419,13 @@ def main():
         if did not in districts:
             raise RuntimeError(f"Unknown district_id requested: {did}")
         results.append(
-            _build_or_skip_district(repo_root, districts[did], entities_by_id, force_overwrite=args.force_overwrite)
+            _build_or_skip_district(
+                repo_root,
+                districts[did],
+                entities_by_id,
+                placement_boxes=placement_boxes,
+                force_overwrite=args.force_overwrite,
+            )
         )
 
     summary = {
@@ -381,11 +433,12 @@ def main():
         "built": sum(1 for r in results if r["status"] == "built"),
         "skipped_existing": sum(1 for r in results if r["status"] == "skipped_existing"),
         "skipped_locked_readonly": sum(1 for r in results if r["status"] == "skipped_locked_readonly"),
+        "data_dir": data_dir,
         "districts": results,
     }
     report_dir = os.path.join(repo_root, "game", "Saved", "Logs")
     os.makedirs(report_dir, exist_ok=True)
-    report_path = os.path.join(report_dir, "district_map_build_report.json")
+    report_path = os.path.join(report_dir, f"district_map_build_report{cart_suffix}.json")
     with open(report_path, "w", encoding="utf-8") as fh:
         json.dump(summary, fh, indent=2)
     unreal.log(f"[HALLORAMA] District build report written: {report_path}")

@@ -20,7 +20,8 @@
     { "$ref": "#/$defs/signal_doc" },
     { "$ref": "#/$defs/studio_graph_doc" },
     { "$ref": "#/$defs/assets_manifest_doc" },
-    { "$ref": "#/$defs/completion_gate_doc" }
+    { "$ref": "#/$defs/completion_gate_doc" },
+    { "$ref": "#/$defs/cartridge_doc" }
   ],
   "$defs": {
     "schema_version": {
@@ -59,11 +60,11 @@
     },
     "district_id": {
       "type": "string",
-      "pattern": "^D(0[1-9]|1[0-2])$"
+      "pattern": "^[A-Z](?:0[1-9]|[1-9][0-9])$"
     },
     "entity_id": {
       "type": "string",
-      "pattern": "^D(0[1-9]|1[0-2])\\.[A-Za-z][A-Za-z0-9_]*(\\.[0-9]{2})?$"
+      "pattern": "^[A-Z](?:0[1-9]|[1-9][0-9])\\.[A-Za-z][A-Za-z0-9_]*(\\.[0-9]{2})?$"
     },
     "master_material_const": {
       "type": "string",
@@ -155,12 +156,21 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["schema_type", "schema_version", "variables"],
+      "if": {
+        "properties": { "schema_version": { "const": "1.0.0" } }
+      },
+      "then": {
+        "properties": {
+          "variables": {
+            "required": ["AB", "AC", "LA", "SV"]
+          }
+        }
+      },
       "properties": {
         "schema_type": { "type": "string", "const": "world_vars" },
         "schema_version": { "$ref": "#/$defs/schema_version" },
         "variables": {
           "type": "object",
-          "required": ["AB", "AC", "LA", "SV"],
           "propertyNames": { "$ref": "#/$defs/var_key" },
           "additionalProperties": { "$ref": "#/$defs/world_var_definition" },
           "properties": {
@@ -375,7 +385,30 @@
         "asset_refs": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
+        },
+        "interaction": {
+          "$ref": "#/$defs/entity_interaction"
         }
+      }
+    },
+    "entity_interaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action_type", "label"],
+      "properties": {
+        "action_type": {
+          "type": "string",
+          "enum": ["set_world_var", "sky_warp", "cutscene", "signal", "aria_rescue_or_beacon"]
+        },
+        "label": { "type": "string", "minLength": 1 },
+        "target_var": { "$ref": "#/$defs/dynamic_var_key" },
+        "target_value": { "$ref": "#/$defs/uint8" },
+        "trigger_deadline_id": { "type": "string", "minLength": 1 },
+        "trigger_cutscene_id": { "type": "string", "minLength": 1 },
+        "target_district_id": { "$ref": "#/$defs/district_id" },
+        "emit_signal_id": { "$ref": "#/$defs/signal_id" },
+        "warp_duration_sec": { "type": "number", "minimum": 0.1, "maximum": 10.0 },
+        "trigger_radius": { "type": "number", "minimum": 50.0, "maximum": 2000.0 }
       }
     },
     "district_doc": {
@@ -1364,6 +1397,31 @@
         "forbid_open_hooks": { "type": "boolean" },
         "max_softlocks": { "type": "integer", "const": 0 },
         "notes": { "type": "string" }
+      }
+    },
+    "cartridge_doc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_type",
+        "schema_version",
+        "cartridge_id",
+        "display_name",
+        "starter_district",
+        "map_prefix"
+      ],
+      "properties": {
+        "schema_type": { "type": "string", "const": "cartridge" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "cartridge_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,39}$"
+        },
+        "display_name": { "type": "string", "minLength": 1 },
+        "starter_district": { "$ref": "#/$defs/district_id" },
+        "map_prefix": { "type": "string", "pattern": "^L_[A-Z]$" },
+        "description": { "type": "string" },
+        "codex_id": { "type": "string" }
       }
     }
   }

@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,10 @@ class StudioContext:
     assets_dir: Path
     logs_dir: Path
     broker: VramJobBroker
+    cartridge_id: str = "demo_vertical_slice"
+    cartridges_root: Path = dataclasses.field(default_factory=lambda: Path("games"))
+    persist_active_cartridge: bool = True
+    switch_lock: threading.RLock = dataclasses.field(default_factory=threading.RLock)
 
     @property
     def entities_dir(self) -> Path:
