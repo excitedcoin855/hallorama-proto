@@ -9,6 +9,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Misc/Paths.h"
 
 AHalloramaGameMode::AHalloramaGameMode()
 {
@@ -20,12 +21,23 @@ AHalloramaGameMode::AHalloramaGameMode()
 
 FString AHalloramaGameMode::InferDistrictIdFromMapName(const FString& MapName)
 {
-	for (int32 i = 1; i <= 12; ++i)
+	// Generalize across cartridges: match L_<Letter><01..99> (e.g. L_D01_Foundry, L_Q01_Threshold)
+	const FString Clean = FPaths::GetCleanFilename(MapName);
+	for (int32 i = 0; i + 4 < Clean.Len(); ++i)
 	{
-		const FString Token = FString::Printf(TEXT("D%02d"), i);
-		if (MapName.Contains(Token, ESearchCase::IgnoreCase))
+		if (Clean[i] == TEXT('L') && Clean[i + 1] == TEXT('_') &&
+			FChar::IsAlpha(Clean[i + 2]) &&
+			FChar::IsDigit(Clean[i + 3]) && FChar::IsDigit(Clean[i + 4]))
 		{
-			return Token;
+			const bool bBoundary = (i + 5 >= Clean.Len()) || !FChar::IsDigit(Clean[i + 5]);
+			if (bBoundary)
+			{
+				const FString Token = Clean.Mid(i + 2, 3).ToUpper();
+				if (!Token.EndsWith(TEXT("00")))
+				{
+					return Token;
+				}
+			}
 		}
 	}
 	return FString();

@@ -95,6 +95,15 @@ export function renderAtlasTab(reloadAll) {
         `</div>` +
         `<pre id="atlas-scaffold-log" class="status-log">Ready.</pre>` +
       `</div>` +
+      `<h3>+ Blank District (<code>POST /api/cartridges/districts</code>)</h3>` +
+      `<div class="card">` +
+        `<div class="row">` +
+          `<input id="blank-dist-id" type="text" placeholder="e.g. Q02" style="width:90px" />` +
+          `<input id="blank-dist-name" type="text" placeholder="District Display Name" style="flex:1" />` +
+          `<select id="blank-dist-mood"><option value="calm_mist">calm_mist</option><option value="storm_amber">storm_amber</option><option value="echo_corrupt">echo_corrupt</option></select>` +
+          `<button id="btn-blank-dist" class="secondary">Add Blank District</button>` +
+        `</div>` +
+      `</div>` +
     `</section>` +
     `<aside class="panel"><h2>District Fog Cascades</h2>${listHtml}</aside>`;
 
@@ -112,6 +121,21 @@ export function renderAtlasTab(reloadAll) {
   });
 
   const btnScaf = document.getElementById("btn-atlas-scaffold");
+  const btnBlankDist = document.getElementById("btn-blank-dist");
+  if (btnBlankDist) {
+    btnBlankDist.onclick = async () => {
+      const did = document.getElementById("blank-dist-id").value.trim().toUpperCase();
+      const dname = document.getElementById("blank-dist-name").value.trim() || `District ${did}`;
+      const mood = document.getElementById("blank-dist-mood").value;
+      try {
+        await api.post("/api/cartridges/districts", { district_id: did, display_name: dname, fog_mood: mood });
+        toast(`Created blank district ${did}`);
+        await reloadAll();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
   if (btnScaf) {
     btnScaf.onclick = async () => {
       const log = document.getElementById("atlas-scaffold-log");

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
 
 enum class EHalloramaSetResult : uint8
 {
@@ -85,6 +86,35 @@ struct HALLORAMAPROTO_API FHalloramaSaveMetadata
 	FRotator Rotation = FRotator::ZeroRotator;
 	TArray<FHalloramaActiveTimer> ActiveTimers;
 	TMap<FName, uint8> DeltaWorldState;
+	TSet<FName> DynamicGameplayTagNames;
+	FGameplayTagContainer GameplayTags;
+};
+
+UENUM(BlueprintType)
+enum class EHalloramaInteractAction : uint8
+{
+	SetWorldVar,
+	SkyWarp,
+	AriaRescueOrBeacon,
+	EmitSignal,
+	PlayCutscene,
+	StartDialogue
+};
+
+struct HALLORAMAPROTO_API FHalloramaEntityInteractionConfig
+{
+	bool bHasExplicitConfig = false;
+	EHalloramaInteractAction ActionType = EHalloramaInteractAction::SetWorldVar;
+	FString Label;
+	FName TargetVarKey;
+	uint8 TargetStateValue = 1;
+	FString TriggerDeadlineId;
+	FString TriggerCutsceneId;
+	FString TriggerDialogueTreeId;
+	FString TargetDistrictId;
+	FString EmitSignalId;
+	float WarpDurationSec = 0.8f;
+	float TriggerRadius = 220.0f;
 };
 
 namespace HalloramaStringUtil
@@ -102,9 +132,34 @@ namespace HalloramaStringUtil
 namespace HalloramaRepoPaths
 {
 	HALLORAMAPROTO_API FString GetRepoRoot();
+	HALLORAMAPROTO_API FString ResolveActiveDataDir();
+	HALLORAMAPROTO_API void SetDataDirOverrideForTest(const FString& InDataDir);
+	HALLORAMAPROTO_API void ClearDataDirOverrideForTest();
 	HALLORAMAPROTO_API FString GetWorldVarsPath();
 	HALLORAMAPROTO_API FString GetDistrictsDir();
+	HALLORAMAPROTO_API FString GetEntitiesDir();
+	HALLORAMAPROTO_API FString GetMissionsDir();
+	HALLORAMAPROTO_API FString GetCutscenesDir();
+	HALLORAMAPROTO_API FString GetSignalsDir();
+	HALLORAMAPROTO_API FString GetAbilitiesDir();
+	HALLORAMAPROTO_API FString GetAnimSequencesDir();
+	HALLORAMAPROTO_API FString GetAiBehaviorsDir();
+	HALLORAMAPROTO_API FString GetDialogueTreesDir();
+	HALLORAMAPROTO_API FString GetDestructionRulesDir();
 	HALLORAMAPROTO_API FString GetLogsDir();
 	HALLORAMAPROTO_API FString GetRuntimeLogPath();
 	HALLORAMAPROTO_API FString GetDefaultSaveDir();
 }
+
+/** RAII helper for deterministic cartridge data path overrides in Automation Tests. */
+struct HALLORAMAPROTO_API FHalloramaScopedDataDirOverride
+{
+	explicit FHalloramaScopedDataDirOverride(const FString& InDataDir)
+	{
+		HalloramaRepoPaths::SetDataDirOverrideForTest(InDataDir);
+	}
+	~FHalloramaScopedDataDirOverride()
+	{
+		HalloramaRepoPaths::ClearDataDirOverrideForTest();
+	}
+};

@@ -406,6 +406,8 @@ def run_chaos_bot(
             ])
 
             if action == "flip_var":
+                if not var_keys:
+                    continue
                 vk = rng.choice(var_keys)
                 target_val = rng.choice([int(s) for s in world_vars[vk]["states"]])
                 res = _set_var(world_vars, state, vk, target_val)

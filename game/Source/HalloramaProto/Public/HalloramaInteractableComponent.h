@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/SceneComponent.h"
+#include "HalloramaTypes.h"
 #include "HalloramaInteractableComponent.generated.h"
 
 class USphereComponent;
@@ -9,14 +10,8 @@ class UHalloramaWorldStateSubsystem;
 class UHalloramaDeadlineSubsystem;
 class UHalloramaCutsceneSubsystem;
 class UHalloramaSkyWarpSubsystem;
-
-UENUM(BlueprintType)
-enum class EHalloramaInteractAction : uint8
-{
-	SetWorldVar,
-	SkyWarp,
-	AriaRescueOrBeacon
-};
+class UHalloramaSignalBusSubsystem;
+class UHalloramaDialogueSubsystem;
 
 /**
  * Reusable event-driven interactable component (zero Tick polling).
@@ -50,6 +45,9 @@ public:
 	FString TriggerCutsceneId;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Interact")
+	FString TriggerDialogueTreeId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Interact")
 	FString TargetDistrictId;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Interact")
@@ -68,8 +66,11 @@ public:
 		UHalloramaWorldStateSubsystem* InWS,
 		UHalloramaDeadlineSubsystem* InDL = nullptr,
 		UHalloramaCutsceneSubsystem* InCS = nullptr,
-		UHalloramaSkyWarpSubsystem* InSW = nullptr
+		UHalloramaSkyWarpSubsystem* InSW = nullptr,
+		UHalloramaSignalBusSubsystem* InSB = nullptr
 	);
+
+	void ApplyInteractionConfig(const FHalloramaEntityInteractionConfig& Config);
 
 	void BindWorldState(UHalloramaWorldStateSubsystem* InWS);
 	void RefreshCachedPrompt();
@@ -90,6 +91,7 @@ private:
 	UHalloramaDeadlineSubsystem* ResolveDL() const;
 	UHalloramaCutsceneSubsystem* ResolveCS() const;
 	UHalloramaSkyWarpSubsystem* ResolveSW() const;
+	UHalloramaSignalBusSubsystem* ResolveSB() const;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hallorama|Interact", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<USphereComponent> TriggerSphere;
@@ -100,4 +102,5 @@ private:
 	TWeakObjectPtr<UHalloramaDeadlineSubsystem> DLOverride;
 	TWeakObjectPtr<UHalloramaCutsceneSubsystem> CSOverride;
 	TWeakObjectPtr<UHalloramaSkyWarpSubsystem> SWOverride;
+	TWeakObjectPtr<UHalloramaSignalBusSubsystem> SBOverride;
 };

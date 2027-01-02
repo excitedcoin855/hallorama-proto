@@ -2,6 +2,7 @@
 #include "HalloramaCharacter.h"
 #include "HalloramaDevBarSubsystem.h"
 #include "HalloramaCutsceneSubsystem.h"
+#include "HalloramaDialogueSubsystem.h"
 #include "HalloramaSkyWarpSubsystem.h"
 #include "HalloramaSaveSubsystem.h"
 #include "HalloramaHUDSubsystem.h"
@@ -53,6 +54,11 @@ void AHalloramaPlayerController::BuildTransientEnhancedInput()
 	IA_QuickSave = MakeAct(TEXT("IA_Hallorama_QuickSave"), EInputActionValueType::Boolean);
 	IA_QuickLoad = MakeAct(TEXT("IA_Hallorama_QuickLoad"), EInputActionValueType::Boolean);
 	IA_Pause = MakeAct(TEXT("IA_Hallorama_Pause"), EInputActionValueType::Boolean);
+	IA_Slot1 = MakeAct(TEXT("IA_Hallorama_Slot1"), EInputActionValueType::Boolean);
+	IA_Slot2 = MakeAct(TEXT("IA_Hallorama_Slot2"), EInputActionValueType::Boolean);
+	IA_Slot3 = MakeAct(TEXT("IA_Hallorama_Slot3"), EInputActionValueType::Boolean);
+	IA_Slot4 = MakeAct(TEXT("IA_Hallorama_Slot4"), EInputActionValueType::Boolean);
+	IA_Dash = MakeAct(TEXT("IA_Hallorama_Dash"), EInputActionValueType::Boolean);
 
 	// WASD (swizzle + negate modifiers for clean Axis2D)
 	UInputModifierSwizzleAxis* SwizzleYX = NewObject<UInputModifierSwizzleAxis>(this);
@@ -77,6 +83,12 @@ void AHalloramaPlayerController::BuildTransientEnhancedInput()
 	RuntimeMappingContext->MapKey(IA_QuickSave, EKeys::F5);
 	RuntimeMappingContext->MapKey(IA_QuickLoad, EKeys::F9);
 	RuntimeMappingContext->MapKey(IA_Pause, EKeys::Escape);
+	RuntimeMappingContext->MapKey(IA_Slot1, EKeys::One);
+	RuntimeMappingContext->MapKey(IA_Slot2, EKeys::Two);
+	RuntimeMappingContext->MapKey(IA_Slot3, EKeys::Three);
+	RuntimeMappingContext->MapKey(IA_Slot4, EKeys::Four);
+	RuntimeMappingContext->MapKey(IA_Dash, EKeys::Q);
+	RuntimeMappingContext->MapKey(IA_Dash, EKeys::RightMouseButton);
 }
 
 void AHalloramaPlayerController::RegisterMappingContext()
@@ -112,6 +124,11 @@ void AHalloramaPlayerController::SetupInputComponent()
 		EIC->BindAction(IA_QuickSave, ETriggerEvent::Started, this, &AHalloramaPlayerController::TriggerQuickSave);
 		EIC->BindAction(IA_QuickLoad, ETriggerEvent::Started, this, &AHalloramaPlayerController::TriggerQuickLoad);
 		EIC->BindAction(IA_Pause, ETriggerEvent::Started, this, &AHalloramaPlayerController::TogglePauseCursor);
+		EIC->BindAction(IA_Slot1, ETriggerEvent::Started, this, &AHalloramaPlayerController::OnSlot1);
+		EIC->BindAction(IA_Slot2, ETriggerEvent::Started, this, &AHalloramaPlayerController::OnSlot2);
+		EIC->BindAction(IA_Slot3, ETriggerEvent::Started, this, &AHalloramaPlayerController::OnSlot3);
+		EIC->BindAction(IA_Slot4, ETriggerEvent::Started, this, &AHalloramaPlayerController::OnSlot4);
+		EIC->BindAction(IA_Dash, ETriggerEvent::Started, this, &AHalloramaPlayerController::OnDash);
 	}
 }
 
@@ -152,6 +169,10 @@ void AHalloramaPlayerController::BindSubsystemLocks()
 	{
 		CutsceneHandle = CS->OnCutsceneStateChanged.AddUObject(this, &AHalloramaPlayerController::HandleCutsceneStateChanged);
 	}
+	if (UHalloramaDialogueSubsystem* Dlg = GI->GetSubsystem<UHalloramaDialogueSubsystem>())
+	{
+		DialogueHandle = Dlg->OnDialogueStateChanged.AddUObject(this, &AHalloramaPlayerController::HandleDialogueStateChanged);
+	}
 	if (UHalloramaSkyWarpSubsystem* SW = GI->GetSubsystem<UHalloramaSkyWarpSubsystem>())
 	{
 		WarpHandle = SW->OnWarpCurtainChanged.AddUObject(this, &AHalloramaPlayerController::HandleWarpCurtainChanged);
@@ -170,6 +191,10 @@ void AHalloramaPlayerController::UnbindSubsystemLocks()
 		{
 			CS->OnCutsceneStateChanged.Remove(CutsceneHandle);
 		}
+		if (UHalloramaDialogueSubsystem* Dlg = GI->GetSubsystem<UHalloramaDialogueSubsystem>())
+		{
+			Dlg->OnDialogueStateChanged.Remove(DialogueHandle);
+		}
 		if (UHalloramaSkyWarpSubsystem* SW = GI->GetSubsystem<UHalloramaSkyWarpSubsystem>())
 		{
 			SW->OnWarpCurtainChanged.Remove(WarpHandle);
@@ -177,6 +202,7 @@ void AHalloramaPlayerController::UnbindSubsystemLocks()
 	}
 	DevBarHandle.Reset();
 	CutsceneHandle.Reset();
+	DialogueHandle.Reset();
 	WarpHandle.Reset();
 }
 
@@ -200,8 +226,8 @@ void AHalloramaPlayerController::BindCharacterHud(APawn* InPawn)
 
 void AHalloramaPlayerController::ApplyInputModeState()
 {
-	const bool bUiCursor = bLockedByDevBar || bLockedByPause;
-	const bool bBlockMove = bLockedByDevBar || bLockedByCutscene || bLockedByPause || bLockedByWarp;
+	const bool bUiCursor = bLockedByDevBar || bLockedByPause || bLockedByDialogue;
+	const bool bBlockMove = bLockedByDevBar || bLockedByCutscene || bLockedByDialogue || bLockedByPause || bLockedByWarp;
 
 	SetIgnoreMoveInput(bBlockMove);
 	SetIgnoreLookInput(bBlockMove);
@@ -235,6 +261,12 @@ void AHalloramaPlayerController::HandleCutsceneStateChanged(const FString&, bool
 	ApplyInputModeState();
 }
 
+void AHalloramaPlayerController::HandleDialogueStateChanged(bool bActive, const FHalloramaDialogueViewModel&)
+{
+	bLockedByDialogue = bActive;
+	ApplyInputModeState();
+}
+
 void AHalloramaPlayerController::HandleWarpCurtainChanged(float, EHalloramaWarpPhase Phase)
 {
 	bLockedByWarp = (Phase == EHalloramaWarpPhase::WarpingOut || Phase == EHalloramaWarpPhase::Transitioning);
@@ -243,6 +275,18 @@ void AHalloramaPlayerController::HandleWarpCurtainChanged(float, EHalloramaWarpP
 
 void AHalloramaPlayerController::TogglePauseCursor()
 {
+	// Tightening 2: Esc closes active dialogue cleanly BEFORE ever opening Pause.
+	if (bLockedByDialogue)
+	{
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UHalloramaDialogueSubsystem* Dlg = GI->GetSubsystem<UHalloramaDialogueSubsystem>())
+			{
+				Dlg->CloseDialogue();
+				return;
+			}
+		}
+	}
 	if (bLockedByDevBar)
 	{
 		if (UGameInstance* GI = GetGameInstance())
@@ -316,6 +360,52 @@ void AHalloramaPlayerController::OnInteract()
 				}
 			}
 		}
+	}
+}
+
+void AHalloramaPlayerController::RouteNumberKeyAction(int32 SlotIndex)
+{
+	// Tightening 2: While dialogue is open, 1-4 route EXCLUSIVELY to dialogue choice selection.
+	if (bLockedByDialogue)
+	{
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UHalloramaDialogueSubsystem* Dlg = GI->GetSubsystem<UHalloramaDialogueSubsystem>())
+			{
+				FString DlgErr;
+				Dlg->SelectChoice(SlotIndex, DlgErr);
+				return;
+			}
+		}
+		return;
+	}
+	if (IsGameplayInputLocked()) return;
+	if (AHalloramaCharacter* Char = Cast<AHalloramaCharacter>(GetPawn()))
+	{
+		FString Feedback;
+		Char->ActivateQuickSlot(SlotIndex, Feedback);
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UHalloramaHUDSubsystem* HUD = GI->GetSubsystem<UHalloramaHUDSubsystem>())
+			{
+				if (!Feedback.IsEmpty()) HUD->ShowToast(Feedback);
+			}
+		}
+	}
+}
+
+void AHalloramaPlayerController::OnSlot1() { RouteNumberKeyAction(0); }
+void AHalloramaPlayerController::OnSlot2() { RouteNumberKeyAction(1); }
+void AHalloramaPlayerController::OnSlot3() { RouteNumberKeyAction(2); }
+void AHalloramaPlayerController::OnSlot4() { RouteNumberKeyAction(3); }
+
+void AHalloramaPlayerController::OnDash()
+{
+	if (IsGameplayInputLocked()) return;
+	if (AHalloramaCharacter* Char = Cast<AHalloramaCharacter>(GetPawn()))
+	{
+		FString Feedback;
+		Char->TriggerDash(Feedback);
 	}
 }
 

@@ -1,0 +1,10 @@
+{
+  "schema_type": "world_vars",
+  "schema_version": "2.0.0",
+  "variables": {},
+  "dynamic_variables": {},
+  "gameplay_tags": [
+    "Story.Swavasista.Seeded",
+    "District.Q01.Threshold"
+  ]
+}

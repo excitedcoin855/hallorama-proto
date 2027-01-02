@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "HalloramaTypes.h"
 #include "HalloramaEntityActor.generated.h"
 
 class UStaticMeshComponent;
@@ -9,6 +10,7 @@ class UStaticMesh;
 class UMaterialInterface;
 class UHalloramaWorldStateSubsystem;
 class UHalloramaInteractableComponent;
+class UHalloramaDestructionComponent;
 
 USTRUCT(BlueprintType)
 struct HALLORAMAPROTO_API FHalloramaEntityStateVisual
@@ -48,6 +50,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama")
 	TArray<FHalloramaEntityStateVisual> StateVisuals;
 
+	// Optional v2 metadata parsed one-way from entity JSON
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Meta")
+	FString EntityKind;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Meta")
+	TMap<FName, float> Stats;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Meta")
+	TArray<FString> DestructionRuleIds;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Meta")
+	TArray<FName> EntityGameplayTagNames;
+
+	FHalloramaEntityInteractionConfig InteractionConfig;
+
 	/** Binds explicitly to a WorldStateSubsystem (also called automatically in BeginPlay). */
 	void BindWorldState(UHalloramaWorldStateSubsystem* InWorldState);
 
@@ -61,6 +78,7 @@ public:
 	int32 GetSwapCount() const { return SwapCount; }
 	UStaticMeshComponent* GetMeshComponent() const { return MeshComponent; }
 	UHalloramaInteractableComponent* GetInteractableComponent() const { return InteractableComponent; }
+	UHalloramaDestructionComponent* GetDestructionComponent() const { return DestructionComponent; }
 
 	/** Configures default vertical-slice interaction metadata by EntityId (no-op for props). */
 	UFUNCTION(BlueprintCallable, Category = "Hallorama")
@@ -85,6 +103,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hallorama", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UHalloramaInteractableComponent> InteractableComponent;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UHalloramaDestructionComponent> DestructionComponent;
 
 	TWeakObjectPtr<UHalloramaWorldStateSubsystem> BoundWorldState;
 	FDelegateHandle SubscriptionHandle;

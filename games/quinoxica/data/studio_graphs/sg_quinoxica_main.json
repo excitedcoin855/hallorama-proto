@@ -1,0 +1,34 @@
+{
+  "schema_type": "studio_graph",
+  "schema_version": "2.0.0",
+  "graph_id": "SG_Quinoxica_Main",
+  "graph_kind": "mission_wires",
+  "district_id": "Q01",
+  "nodes": [
+    {
+      "node_id": "node_q01_threshold",
+      "ref_type": "district",
+      "ref_id": "Q01",
+      "label": "Q01 Threshold",
+      "x": 160,
+      "y": 140
+    },
+    {
+      "node_id": "node_swavasista_core",
+      "ref_type": "story_codex",
+      "ref_id": "CODEX_QUINOXICA_CORE",
+      "label": "The Swavasista",
+      "x": 460,
+      "y": 140
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "node_swavasista_core",
+      "from_port": "chronicle",
+      "to_node": "node_q01_threshold",
+      "to_port": "district"
+    }
+  ],
+  "notes": "Clean starter Box & Wire graph for Quinoxica."
+}

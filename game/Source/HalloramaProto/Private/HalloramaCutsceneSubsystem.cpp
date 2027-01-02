@@ -44,12 +44,11 @@ void UHalloramaCutsceneSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 	TraceLogger = FHalloramaTraceLogger::GetDefault();
 
 	FString Err;
-	const FString Root = HalloramaRepoPaths::GetRepoRoot();
-	if (!LoadEntityPresenceFromDir(FPaths::Combine(Root, TEXT("data"), TEXT("entities")), Err))
+	if (!LoadEntityPresenceFromDir(HalloramaRepoPaths::GetEntitiesDir(), Err))
 	{
 		UE_LOG(LogHallorama, Warning, TEXT("CutsceneSubsystem entity presence load warning: %s"), *Err);
 	}
-	if (!LoadCutscenesFromDir(FPaths::Combine(Root, TEXT("data"), TEXT("cutscenes")), Err))
+	if (!LoadCutscenesFromDir(HalloramaRepoPaths::GetCutscenesDir(), Err))
 	{
 		UE_LOG(LogHallorama, Error, TEXT("CutsceneSubsystem failed loading cutscenes: %s"), *Err);
 	}

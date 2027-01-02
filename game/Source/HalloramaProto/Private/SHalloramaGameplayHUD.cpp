@@ -113,6 +113,54 @@ void SHalloramaGameplayHUD::Construct(const FArguments&)
 			]
 		]
 
+		// Bottom-left Stamina / Focus bars & Disguise / Alert pills
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Left)
+		.VAlign(VAlign_Bottom)
+		.Padding(FMargin(16.0f, 0.0f, 0.0f, 18.0f))
+		[
+			SNew(SBorder)
+			.Padding(FMargin(10.0f, 7.0f))
+			.BorderBackgroundColor(FLinearColor(0.03f, 0.06f, 0.11f, 0.78f))
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 3.0f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 10.0f, 0.0f)
+					[
+						SAssignNew(AlertText, STextBlock)
+						.ColorAndOpacity(FLinearColor(0.55f, 0.90f, 0.70f, 1.0f))
+						.Text(FText::FromString(TEXT("UNAWARE")))
+					]
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SAssignNew(TagPillText, STextBlock)
+						.ColorAndOpacity(FLinearColor(0.45f, 0.85f, 1.0f, 1.0f))
+						.Text(FText::FromString(TEXT("")))
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 3.0f)
+				[
+					SNew(SBox).WidthOverride(180.0f).HeightOverride(5.0f)
+					[
+						SAssignNew(StaminaBar, SProgressBar)
+						.Percent(1.0f)
+						.FillColorAndOpacity(FLinearColor(0.32f, 0.85f, 0.56f, 1.0f))
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SBox).WidthOverride(180.0f).HeightOverride(5.0f)
+					[
+						SAssignNew(FocusBar, SProgressBar)
+						.Percent(1.0f)
+						.FillColorAndOpacity(FLinearColor(0.30f, 0.75f, 1.0f, 1.0f))
+					]
+				]
+			]
+		]
+
 		// Bottom-center contextual [E] prompt
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Center)
@@ -242,4 +290,20 @@ void SHalloramaGameplayHUD::SetCurtainAlpha(float Alpha)
 		CurtainBorder->SetBorderBackgroundColor(FLinearColor(0.02f, 0.04f, 0.07f, Clamped));
 		CurtainBorder->SetVisibility(EVisibility::HitTestInvisible);
 	}
+}
+
+void SHalloramaGameplayHUD::SetResourceBars(float StaminaFrac, float FocusFrac)
+{
+	if (StaminaBar.IsValid()) StaminaBar->SetPercent(FMath::Clamp(StaminaFrac, 0.0f, 1.0f));
+	if (FocusBar.IsValid()) FocusBar->SetPercent(FMath::Clamp(FocusFrac, 0.0f, 1.0f));
+}
+
+void SHalloramaGameplayHUD::SetAlertStatus(const FString& InAlertText)
+{
+	if (AlertText.IsValid()) AlertText->SetText(FText::FromString(InAlertText));
+}
+
+void SHalloramaGameplayHUD::SetActiveTagPill(const FString& InTagText)
+{
+	if (TagPillText.IsValid()) TagPillText->SetText(FText::FromString(InTagText));
 }

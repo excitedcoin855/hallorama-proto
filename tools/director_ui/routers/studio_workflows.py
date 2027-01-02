@@ -6,7 +6,9 @@ import base64
 import binascii
 import hashlib
 import json
+import os
 import re
+import subprocess
 from pathlib import Path
 from typing import Any, Literal
 
@@ -25,13 +27,15 @@ from tools.director_ui.storage import (
     validate_vault_uri,
 )
 from tools.validators.chaos_bot import run_chaos_bot
+from tools.validators.validate import validate_data_dir
 
 MAX_VOICE_TAKE_BYTES = 20 * 1024 * 1024  # 20 MB cap
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-ENTITY_ID_LIKE_RE = re.compile(r"\bD(?:0[1-9]|1[0-2])\.[A-Za-z][A-Za-z0-9_]*(?:\.[0-9]{2})?\b")
+ENTITY_ID_LIKE_RE = re.compile(r"\b[A-Z](?:0[1-9]|[1-9][0-9])\.[A-Za-z][A-Za-z0-9_]*(?:\.[0-9]{2})?\b")
 SIGNAL_ID_LIKE_RE = re.compile(r"\bSIG_[A-Za-z0-9_]+\b")
 MISSION_ID_LIKE_RE = re.compile(r"\bM[0-9]{2}_[A-Za-z0-9_]+\b")
-DISTRICT_ID_LIKE_RE = re.compile(r"\bD(?:0[1-9]|1[0-2])\b")
+DISTRICT_ID_LIKE_RE = re.compile(r"\b[A-Z](?:0[1-9]|[1-9][0-9])\b")
+UE_CMD_DEFAULT = Path(r"C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe")
 
 
 class GenerateCutsceneRequest(BaseModel):
@@ -83,6 +87,87 @@ class VaultRegisterRequest(BaseModel):
 class VoiceTakeRequest(BaseModel):
     filename: str
     data_base64: str
+
+
+class SwavasistaSpawnBoxRequest(BaseModel):
+    codex_id: str
+    entry_id: str
+    target_kind: Literal["mission", "entity", "dialogue_tree"]
+    target_id: str
+    district_id: str
+    graph_id: str | None = None
+    title: str | None = None
+    x: float = 280.0
+    y: float = 240.0
+
+
+class BuildAndPlayRequest(BaseModel):
+    dry_run: bool = True
+    districts: list[str] = Field(default_factory=list)
+    sync_entities: bool = True
+    sync_audio: bool = True
+    launch_pie: bool = False
+
+
+def _collect_cartridge_gameplay_tags(data_dir: Path) -> list[str]:
+    tags: set[str] = set()
+    tag_list_keys = {
+        "gameplay_tags",
+        "granted_tags",
+        "required_tags",
+        "blocked_tags",
+        "blocked_by_tags",
+        "grants_tags",
+        "removes_tags",
+        "locomotion_tags",
+    }
+    def _walk(obj: Any) -> None:
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                if k in tag_list_keys and isinstance(v, list):
+                    for item in v:
+                        if isinstance(item, str) and item.strip():
+                            tags.add(item.strip())
+                elif k in ("faction_tag", "trigger_tag") and isinstance(v, str) and v.strip():
+                    tags.add(v.strip())
+                else:
+                    _walk(v)
+        elif isinstance(obj, list):
+            for item in obj:
+                _walk(item)
+
+    if data_dir.exists():
+        for jf in sorted(data_dir.rglob("*.json")):
+            try:
+                _walk(json.loads(jf.read_text(encoding="utf-8")))
+            except (OSError, json.JSONDecodeError):
+                continue
+    return sorted(tags)
+
+
+def _sync_default_gameplay_tags_ini(ini_path: Path, tags: list[str]) -> dict[str, Any]:
+    existing_lines: list[str] = []
+    if ini_path.exists():
+        existing_lines = ini_path.read_text(encoding="utf-8").splitlines()
+    existing_set = set(line.strip() for line in existing_lines)
+    header = "[/Script/GameplayTags.GameplayTagsSettings]"
+    has_header = any(line.strip() == header for line in existing_lines)
+    added: list[str] = []
+    if not has_header:
+        if existing_lines and existing_lines[-1].strip():
+            existing_lines.append("")
+        existing_lines.append(header)
+    for tag in tags:
+        entry = f'+GameplayTagList=(Tag="{tag}",DevComment="Synced by Hallorama Studio")'
+        if not any(f'Tag="{tag}"' in line for line in existing_lines) and entry not in existing_set:
+            existing_lines.append(entry)
+            added.append(tag)
+    if added or not ini_path.exists():
+        ini_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = ini_path.with_suffix(".ini.tmp")
+        tmp.write_text("\n".join(existing_lines) + "\n", encoding="utf-8")
+        os.replace(tmp, ini_path)
+    return {"ini_path": str(ini_path), "total_tags": len(tags), "added_tags": added}
 
 
 def _walk_ref_hits(
@@ -460,5 +545,258 @@ def build_studio_workflows_router(ctx: StudioContext) -> APIRouter:
         ctx.inbox_dir.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
         return {"ok": True, "output": f"inbox/{req.filename}", "bytes": len(raw)}
+
+    @router.post("/swavasista/spawn-box", status_code=201)
+    def swavasista_spawn_box(req: SwavasistaSpawnBoxRequest) -> dict[str, Any]:
+        codex_map = load_json_map(ctx.data_dir / "story_codex", "codex_id")
+        if req.codex_id not in codex_map:
+            raise HTTPException(status_code=404, detail=f"Unknown codex_id: {req.codex_id}")
+        codex_path, codex_doc = codex_map[req.codex_id]
+        entry = next((e for e in codex_doc.get("entries", []) if e.get("entry_id") == req.entry_id), None)
+        if not entry:
+            raise HTTPException(status_code=404, detail=f"Unknown entry_id '{req.entry_id}' in '{req.codex_id}'")
+
+        districts_map = load_json_map(ctx.districts_dir, "district_id")
+        if req.district_id not in districts_map:
+            raise HTTPException(status_code=404, detail=f"Unknown district_id: {req.district_id}")
+
+        validate_safe_id(req.target_id)
+        updated_codex = json.loads(json.dumps(codex_doc))
+        label = req.title or entry.get("heading") or req.target_id
+        writes: list[tuple[Path, dict[str, Any]]] = []
+
+        if req.target_kind == "mission":
+            if not re.match(r"^M[0-9]{2}_[A-Za-z0-9_]+$", req.target_id):
+                raise HTTPException(status_code=422, detail="Mission target_id must match ^M[0-9]{2}_[A-Za-z0-9_]+$")
+            doc: dict[str, Any] = {
+                "schema_type": "mission",
+                "schema_version": "2.0.0",
+                "mission_id": req.target_id,
+                "title": label,
+                "mission_type": "story",
+                "source_district": req.district_id,
+                "target_district": req.district_id,
+                "steps": [
+                    {
+                        "step_id": "step_01",
+                        "district_id": req.district_id,
+                        "summary": f"Follow Swavasista beat '{req.entry_id}'",
+                    }
+                ],
+                "deadlines": [],
+                "outcomes": [
+                    {"outcome_id": f"{slugify_filename(req.target_id)}_done", "conditions": [], "effects": []}
+                ],
+                "notes": f"Spawned from The Swavasista ({req.codex_id}.{req.entry_id})",
+            }
+            doc_path = ctx.missions_dir / f"{slugify_filename(req.target_id)}.json"
+            ref_type = "mission"
+        elif req.target_kind == "entity":
+            if not re.match(r"^[A-Z](?:0[1-9]|[1-9][0-9])\.[A-Za-z][A-Za-z0-9_]*(\.[0-9]{2})?$", req.target_id):
+                raise HTTPException(status_code=422, detail="Entity target_id must match <District>.<Name>[.NN]")
+            safe_slug = slugify_filename(req.target_id)
+            doc = {
+                "schema_type": "entity",
+                "schema_version": "2.0.0",
+                "entity_id": req.target_id,
+                "display_name": label,
+                "district_id": req.district_id,
+                "category": "interactable",
+                "entity_kind": "prop",
+                "master_material": "/Game/Materials/M_Hallorama_Shared",
+                "states": {
+                    "Intact_0": {"state_value": 0, "label": "Intact", "mesh": f"assets/meshes/{safe_slug}_intact_0.glb"},
+                    "Taken_1": {"state_value": 1, "label": "Taken", "mesh": f"assets/meshes/{safe_slug}_taken_1.glb"},
+                    "Broken_2": {"state_value": 2, "label": "Broken", "mesh": f"assets/meshes/{safe_slug}_broken_2.glb"},
+                },
+                "interaction": {
+                    "action_type": "signal",
+                    "label": f"Inspect {label}",
+                    "emit_signal_id": f"SIG_{req.district_id}_{re.sub(r'[^A-Za-z0-9_]', '', req.target_id.split('.')[-1])}",
+                },
+                "gameplay_tags": list(entry.get("gameplay_tags") or []),
+                "notes": f"Spawned from The Swavasista ({req.codex_id}.{req.entry_id})",
+            }
+            doc_path = ctx.entities_dir / f"{safe_slug}.json"
+            ref_type = "entity"
+            rel_ents = list(updated_codex.get("related_entities") or [])
+            if req.target_id not in rel_ents:
+                rel_ents.append(req.target_id)
+            updated_codex["related_entities"] = rel_ents
+        else:
+            doc = {
+                "schema_type": "dialogue_tree",
+                "schema_version": "2.0.0",
+                "tree_id": req.target_id,
+                "start_node_id": "n1",
+                "nodes": [
+                    {
+                        "node_id": "n1",
+                        "speaker": "Swavasista",
+                        "text": entry.get("text", label),
+                        "choices": [{"choice_id": "c1", "label": "Continue", "next_node_id": None}],
+                    }
+                ],
+                "notes": f"Spawned from The Swavasista ({req.codex_id}.{req.entry_id})",
+            }
+            doc_path = ctx.data_dir / "dialogue_trees" / f"{slugify_filename(req.target_id)}.json"
+            ref_type = "dialogue_tree"
+
+        if doc_path.exists():
+            raise HTTPException(status_code=409, detail=f"Target already exists: {doc_path.name}")
+
+        rel_dists = list(updated_codex.get("related_districts") or [])
+        if req.district_id not in rel_dists:
+            rel_dists.append(req.district_id)
+        updated_codex["related_districts"] = rel_dists
+        writes.append((doc_path, doc))
+        writes.append((codex_path, updated_codex))
+
+        # Attach node onto active cartridge's studio graph
+        graphs_map = load_json_map(ctx.data_dir / "studio_graphs", "graph_id")
+        chosen_graph_id = req.graph_id if (req.graph_id and req.graph_id in graphs_map) else (next(iter(graphs_map.keys()), None))
+        graph_node_id = None
+        if chosen_graph_id:
+            g_path, g_doc = graphs_map[chosen_graph_id]
+            updated_graph = json.loads(json.dumps(g_doc))
+            graph_node_id = f"node_{slugify_filename(req.target_id)}"
+            updated_graph.setdefault("nodes", []).append({
+                "node_id": graph_node_id,
+                "ref_type": ref_type,
+                "ref_id": req.target_id,
+                "label": label,
+                "x": req.x,
+                "y": req.y,
+            })
+            codex_node = next((n for n in updated_graph["nodes"] if n.get("ref_id") == req.codex_id), None)
+            if codex_node:
+                updated_graph.setdefault("edges", []).append({
+                    "from_node": codex_node["node_id"],
+                    "from_port": "spawn",
+                    "to_node": graph_node_id,
+                    "to_port": ref_type,
+                })
+            writes.append((g_path, updated_graph))
+
+        stage_validate_and_write_many(ctx, writes)
+        return {
+            "ok": True,
+            "target_kind": req.target_kind,
+            "target_id": req.target_id,
+            "graph_id": chosen_graph_id,
+            "graph_node_id": graph_node_id,
+            "document": doc,
+        }
+
+    @router.post("/build-and-play")
+    def build_and_play(req: BuildAndPlayRequest | None = None) -> dict[str, Any]:
+        opts = req or BuildAndPlayRequest()
+        errors, counts = validate_data_dir(ctx.data_dir)
+        if errors:
+            raise HTTPException(
+                status_code=422,
+                detail={"message": "Build aborted: validation failed", "errors": errors},
+            )
+
+        districts_map = load_json_map(ctx.districts_dir, "district_id")
+        target_districts = [d.upper() for d in opts.districts] if opts.districts else sorted(districts_map.keys())
+        gameplay_tags = _collect_cartridge_gameplay_tags(ctx.data_dir)
+        ini_path = ctx.repo_root / "game" / "Config" / "DefaultGameplayTags.ini"
+        ue_exe = Path(os.environ.get("UE_CMD_EXE", str(UE_CMD_DEFAULT)))
+        uproject = ctx.repo_root / "game" / "HalloramaProto.uproject"
+        data_arg = str(ctx.data_dir).replace("\\", "/")
+        sync_ent_script = str(ctx.repo_root / "tools" / "ue_scripts" / "sync_entities.py").replace("\\", "/")
+        sync_aud_script = str(ctx.repo_root / "tools" / "ue_scripts" / "sync_audio.py").replace("\\", "/")
+        map_script = str(ctx.repo_root / "tools" / "ue_scripts" / "build_district_maps.py").replace("\\", "/")
+
+        planned_stages: list[dict[str, Any]] = [
+            {"stage": "validate", "status": "ok", "counts": counts},
+            {"stage": "sync_gameplay_tags", "ini_path": str(ini_path), "tags_count": len(gameplay_tags)},
+        ]
+        if opts.sync_entities:
+            planned_stages.append({
+                "stage": "sync_entities",
+                "command": f"{sync_ent_script} --data-dir {data_arg}",
+            })
+        if opts.sync_audio:
+            planned_stages.append({
+                "stage": "sync_audio",
+                "command": sync_aud_script,
+            })
+        dist_flags = f"--districts {' '.join(target_districts)}" if target_districts else "--all"
+        planned_stages.append({
+            "stage": "build_district_maps",
+            "command": f"{map_script} --data-dir {data_arg} {dist_flags}",
+        })
+
+        if opts.dry_run or not ue_exe.exists() or not uproject.exists():
+            return {
+                "ok": True,
+                "mode": "dry_run",
+                "cartridge_id": ctx.cartridge_id,
+                "data_dir": str(ctx.data_dir),
+                "districts": target_districts,
+                "gameplay_tags": gameplay_tags,
+                "stages": planned_stages,
+                "ue_available": ue_exe.exists() and uproject.exists(),
+            }
+
+        # Refuse live UE headless rebuild while UnrealEditor.exe is running (prevents file lock crashes).
+        if ctx.broker.is_unreal_running():
+            raise HTTPException(
+                status_code=409,
+                detail="UnrealEditor.exe is currently running. Close the Editor before running live Build & Play so maps and packages are not locked.",
+            )
+
+        tag_sync = _sync_default_gameplay_tags_ini(ini_path, gameplay_tags)
+        results: list[dict[str, Any]] = [
+            {"stage": "validate", "status": "ok", "counts": counts},
+            {"stage": "sync_gameplay_tags", "status": "ok", **tag_sync},
+        ]
+
+        def _run_ue_py(stage_name: str, script_arg: str) -> None:
+            proc = subprocess.run(
+                [
+                    str(ue_exe),
+                    str(uproject),
+                    f"-ExecutePythonScript={script_arg}",
+                    "-DisablePlugins=ModelContextProtocol",
+                    "-NullRHI",
+                    "-unattended",
+                    "-nop4",
+                    "-nosplash",
+                    "-stdout",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                shell=False,
+            )
+            results.append({
+                "stage": stage_name,
+                "status": "ok" if proc.returncode == 0 else "failed",
+                "returncode": proc.returncode,
+            })
+            if proc.returncode != 0:
+                raise HTTPException(
+                    status_code=500,
+                    detail={"message": f"Stage '{stage_name}' failed", "returncode": proc.returncode, "stderr": proc.stderr[-1000:]},
+                )
+
+        if opts.sync_entities:
+            _run_ue_py("sync_entities", f"{sync_ent_script} --data-dir {data_arg}")
+        if opts.sync_audio:
+            _run_ue_py("sync_audio", sync_aud_script)
+        _run_ue_py("build_district_maps", f"{map_script} --data-dir {data_arg} {dist_flags}")
+
+        return {
+            "ok": True,
+            "mode": "live",
+            "cartridge_id": ctx.cartridge_id,
+            "data_dir": str(ctx.data_dir),
+            "districts": target_districts,
+            "stages": results,
+            "launch_pie_hint": f'"{ue_exe}" "{uproject}"' if opts.launch_pie else None,
+        }
 
     return router

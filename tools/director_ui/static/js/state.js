@@ -5,6 +5,9 @@ const listeners = new Set();
 export const store = {
   activeTab: "atlas",
   coopOwner: "Dev A",
+  activeCartridge: "demo_vertical_slice",
+  cartridges: [],
+  swavasistaSpawnResult: null,
   worldVarsDef: { variables: {}, dynamic_variables: {} },
   simState: { AB: 0, AC: 0, LA: 0, SV: 0 },
   simSubMissions: {},

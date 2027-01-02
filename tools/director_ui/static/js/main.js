@@ -11,12 +11,26 @@ import { renderEntitiesTab } from "./tab_entities.js";
 import { renderPlacementTab } from "./tab_placement_anim.js";
 import { renderAuthoringTab } from "./tab_authoring.js";
 
-async function reloadAll() {
+function syncSimDefaultsFromWorldVars(wv) {
+  const next = {};
+  for (const [k, def] of Object.entries(wv?.variables || {})) {
+    next[k] = Number(def?.default_value ?? 0);
+  }
+  for (const [k, def] of Object.entries(wv?.dynamic_variables || {})) {
+    next[k] = Number(def?.default_value ?? 0);
+  }
+  store.simState = next;
+  store.simSubMissions = {};
+}
+
+async function reloadAll(resetSim = false) {
   const [
+    carts,
     wv, ent, dist, msn, cs, inb,
     graphs, sigs, pboxes, anims, drules, codex, dtrees, abs, aib, gates, manifest,
     aiStat, aiJobs,
   ] = await Promise.all([
+    api.get("/api/cartridges"),
     api.get("/api/world-vars"),
     api.get("/api/entities"),
     api.get("/api/districts"),
@@ -38,7 +52,17 @@ async function reloadAll() {
     api.get("/api/ai/jobs"),
   ]);
 
+  store.activeCartridge = carts.active_cartridge || "demo_vertical_slice";
+  store.cartridges = carts.cartridges || [];
+  const sel = document.getElementById("cartridge-select");
+  if (sel) {
+    sel.innerHTML = store.cartridges
+      .map((c) => `<option value="${c.cartridge_id}" ${c.cartridge_id === store.activeCartridge ? "selected" : ""}>${c.display_name}</option>`)
+      .join("");
+  }
+
   store.worldVarsDef = wv;
+  if (resetSim) syncSimDefaultsFromWorldVars(wv);
   store.entities = ent.entities || [];
   store.validationOk = !!ent.validation_ok;
   store.districts = dist.districts || [];
@@ -93,6 +117,50 @@ document.querySelectorAll(".nav-tab").forEach((btn) => {
     renderActiveTab();
   };
 });
+
+const cartSelect = document.getElementById("cartridge-select");
+if (cartSelect) {
+  cartSelect.onchange = async () => {
+    try {
+      await api.post("/api/cartridges/select", { cartridge_id: cartSelect.value });
+      toast(`Switched cartridge -> ${cartSelect.value}`);
+      await reloadAll(true);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  };
+}
+
+const btnNewCart = document.getElementById("btn-new-cartridge");
+if (btnNewCart) {
+  btnNewCart.onclick = async () => {
+    const cid = window.prompt("New cartridge_id (lowercase snake_case, e.g. my_world):");
+    if (!cid) return;
+    const name = window.prompt("Display name:", cid.replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()));
+    if (!name) return;
+    const starter = window.prompt("Starter district ID (e.g. Q01, A01):", "A01") || "A01";
+    try {
+      await api.post("/api/cartridges", { cartridge_id: cid.trim(), display_name: name.trim(), starter_district: starter.trim().toUpperCase(), activate: true });
+      toast(`Created & activated cartridge '${cid.trim()}'`);
+      await reloadAll(true);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  };
+}
+
+const btnBuildPlay = document.getElementById("btn-build-play");
+if (btnBuildPlay) {
+  btnBuildPlay.onclick = async () => {
+    toast(`Running Build & Play preflight for '${store.activeCartridge}'...`);
+    try {
+      const res = await api.post("/api/studio/build-and-play", { dry_run: true });
+      toast(`Build & Play (${res.mode}): ${res.stages.length} stage(s) ready for ${res.districts.join(", ")}`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  };
+}
 
 document.getElementById("btn-sync-ue").onclick = async () => {
   toast("Running headless UE entity sync...");

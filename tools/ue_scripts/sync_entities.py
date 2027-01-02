@@ -282,11 +282,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--entity", default=None, help="Optional single entity_id to sync (fails hard if missing).")
     parser.add_argument("--force", action="store_true", help="Force reimport even if assets already exist.")
+    parser.add_argument("--data-dir", default=None, help="Optional cartridge data directory (defaults to <repo>/data).")
     args, _ = parser.parse_known_args()
 
     repo_root = _repo_root()
-    entities_dir = os.path.join(repo_root, "data", "entities")
-    report_path = os.path.join(unreal.Paths.project_saved_dir(), "Logs", "entity_sync_report.json")
+    data_dir = os.path.abspath(args.data_dir) if args.data_dir else os.path.join(repo_root, "data")
+    entities_dir = os.path.join(data_dir, "entities")
+    is_default_data = os.path.normcase(data_dir) == os.path.normcase(os.path.join(repo_root, "data"))
+    cart_suffix = "" if is_default_data else f"_{os.path.basename(os.path.dirname(data_dir))}"
+    report_path = os.path.join(unreal.Paths.project_saved_dir(), "Logs", f"entity_sync_report{cart_suffix}.json")
     os.makedirs(os.path.dirname(report_path), exist_ok=True)
 
     master_mat = unreal.EditorAssetLibrary.load_asset(MASTER_MAT_PATH)
@@ -304,7 +308,7 @@ def main():
         if args.entity and eid != args.entity:
             continue
         matched_target = True
-        is_req = (eid == args.entity) or (eid in REQUIRED_ENTITIES)
+        is_req = (eid == args.entity) or (is_default_data and eid in REQUIRED_ENTITIES)
         results.append(_sync_single_entity(doc, repo_root, master_mat, is_req, force_reimport=args.force))
 
     if args.entity and not matched_target:

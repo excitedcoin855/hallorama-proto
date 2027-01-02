@@ -16,7 +16,15 @@ public class HalloramaProto : ModuleRules
 			"JsonUtilities",
 			"Slate",
 			"SlateCore",
-			"EnhancedInput"
+			"EnhancedInput",
+			"GameplayTags",
+			"GameplayAbilities",
+			"GameplayTasks",
+			"AIModule",
+			"NavigationSystem",
+			"StateTreeModule",
+			"GameplayStateTreeModule",
+			"Niagara"
 		});
 	}
 }

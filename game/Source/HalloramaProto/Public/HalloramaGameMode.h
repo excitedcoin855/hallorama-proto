@@ -17,7 +17,5 @@ public:
 	AHalloramaGameMode();
 
 	virtual void StartPlay() override;
-
-private:
 	static FString InferDistrictIdFromMapName(const FString& MapName);
 };

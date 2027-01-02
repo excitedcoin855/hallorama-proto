@@ -1,0 +1,27 @@
+{
+  "schema_type": "district",
+  "schema_version": "2.0.0",
+  "district_id": "Q01",
+  "display_name": "Threshold of Quinoxica",
+  "biome_tag": "mist_sanctuary",
+  "ue_map_path": "/Game/Maps/L_Q01_Threshold",
+  "master_material": "/Game/Materials/M_Hallorama_Shared",
+  "fog_mood": "calm_mist",
+  "fog_overrides": [],
+  "atmosphere": {
+    "fog_density": 0.025,
+    "fog_color_hex": "#3B4A5C",
+    "volumetric_scattering": 1.6,
+    "sky_tint_hex": "#5E7385",
+    "ambient_intensity": 0.85
+  },
+  "entities": [],
+  "connected_districts": [],
+  "warp_entry_points": [
+    {
+      "entry_id": "origin_spawn",
+      "location": [0, 0, 110]
+    }
+  ],
+  "notes": "Clean blank starter district for Quinoxica."
+}

@@ -3,6 +3,8 @@
 #include "HalloramaDeadlineSubsystem.h"
 #include "HalloramaCutsceneSubsystem.h"
 #include "HalloramaSkyWarpSubsystem.h"
+#include "HalloramaSignalBusSubsystem.h"
+#include "HalloramaDialogueSubsystem.h"
 #include "HalloramaTraceLogger.h"
 #include "Components/SphereComponent.h"
 #include "Dom/JsonObject.h"
@@ -48,14 +50,42 @@ void UHalloramaInteractableComponent::SetDependenciesForTest(
 	UHalloramaWorldStateSubsystem* InWS,
 	UHalloramaDeadlineSubsystem* InDL,
 	UHalloramaCutsceneSubsystem* InCS,
-	UHalloramaSkyWarpSubsystem* InSW
+	UHalloramaSkyWarpSubsystem* InSW,
+	UHalloramaSignalBusSubsystem* InSB
 )
 {
 	WSOverride = InWS;
 	DLOverride = InDL;
 	CSOverride = InCS;
 	SWOverride = InSW;
+	SBOverride = InSB;
 	BindWorldState(InWS);
+	RefreshCachedPrompt();
+}
+
+void UHalloramaInteractableComponent::ApplyInteractionConfig(const FHalloramaEntityInteractionConfig& Config)
+{
+	if (!Config.bHasExplicitConfig)
+	{
+		return;
+	}
+	bInteractionEnabled = true;
+	ActionType = Config.ActionType;
+	InteractLabel = Config.Label;
+	TargetVarKey = Config.TargetVarKey;
+	TargetStateValue = Config.TargetStateValue;
+	TriggerDeadlineId = Config.TriggerDeadlineId;
+	TriggerCutsceneId = Config.TriggerCutsceneId;
+	TriggerDialogueTreeId = Config.TriggerDialogueTreeId;
+	TargetDistrictId = Config.TargetDistrictId;
+	EmitSignalId = Config.EmitSignalId;
+	WarpDurationSec = Config.WarpDurationSec;
+	TriggerRadius = Config.TriggerRadius;
+	if (TriggerSphere)
+	{
+		TriggerSphere->SetSphereRadius(TriggerRadius);
+		TriggerSphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	}
 	RefreshCachedPrompt();
 }
 
@@ -84,6 +114,13 @@ UHalloramaSkyWarpSubsystem* UHalloramaInteractableComponent::ResolveSW() const
 {
 	if (UHalloramaSkyWarpSubsystem* O = SWOverride.Get()) return O;
 	if (UWorld* W = GetWorld()) if (UGameInstance* GI = W->GetGameInstance()) return GI->GetSubsystem<UHalloramaSkyWarpSubsystem>();
+	return nullptr;
+}
+
+UHalloramaSignalBusSubsystem* UHalloramaInteractableComponent::ResolveSB() const
+{
+	if (UHalloramaSignalBusSubsystem* O = SBOverride.Get()) return O;
+	if (UWorld* W = GetWorld()) if (UGameInstance* GI = W->GetGameInstance()) return GI->GetSubsystem<UHalloramaSignalBusSubsystem>();
 	return nullptr;
 }
 
@@ -211,6 +248,57 @@ bool UHalloramaInteractableComponent::ExecuteInteract(AActor* InstigatorActor, F
 		return true;
 	}
 
+	if (ActionType == EHalloramaInteractAction::EmitSignal)
+	{
+		if (UHalloramaSignalBusSubsystem* SB = ResolveSB())
+		{
+			SB->EmitSignal(EmitSignalId, GetOwner() ? GetOwner()->GetName() : TEXT("interactable"));
+		}
+		if (!TargetVarKey.IsNone())
+		{
+			if (UHalloramaWorldStateSubsystem* WS = ResolveWS())
+			{
+				WS->SetVar(TargetVarKey, TargetStateValue, FString::Printf(TEXT("interact_%s"), *InteractLabel));
+			}
+		}
+		RefreshCachedPrompt();
+		OutFeedback = FString::Printf(TEXT("%s -> %s"), *InteractLabel, *EmitSignalId);
+		return true;
+	}
+
+	if (ActionType == EHalloramaInteractAction::StartDialogue)
+	{
+		UHalloramaDialogueSubsystem* Dlg = nullptr;
+		if (UWorld* W = GetWorld()) if (UGameInstance* GI = W->GetGameInstance()) Dlg = GI->GetSubsystem<UHalloramaDialogueSubsystem>();
+		if (!Dlg || TriggerDialogueTreeId.IsEmpty())
+		{
+			OutFeedback = TEXT("DialogueSubsystem or TreeId unavailable");
+			return false;
+		}
+		FString DlgErr;
+		const bool bOk = Dlg->StartDialogue(TriggerDialogueTreeId, DlgErr);
+		OutFeedback = bOk ? FString::Printf(TEXT("Dialogue: %s"), *TriggerDialogueTreeId) : DlgErr;
+		return bOk;
+	}
+
+	if (ActionType == EHalloramaInteractAction::PlayCutscene)
+	{
+		if (UHalloramaCutsceneSubsystem* CS = ResolveCS())
+		{
+			FString CsErr;
+			CS->PlayCutscene(TriggerCutsceneId, CsErr);
+		}
+		if (!EmitSignalId.IsEmpty())
+		{
+			if (UHalloramaSignalBusSubsystem* SB = ResolveSB())
+			{
+				SB->EmitSignal(EmitSignalId, GetOwner() ? GetOwner()->GetName() : TEXT("interactable"));
+			}
+		}
+		OutFeedback = FString::Printf(TEXT("%s -> %s"), *InteractLabel, *TriggerCutsceneId);
+		return true;
+	}
+
 	// Default: SetWorldVar + optional deadline/cutscene/signal hooks
 	UHalloramaWorldStateSubsystem* WS = ResolveWS();
 	if (!WS || TargetVarKey.IsNone())
@@ -240,10 +328,17 @@ bool UHalloramaInteractableComponent::ExecuteInteract(AActor* InstigatorActor, F
 	}
 	if (!EmitSignalId.IsEmpty())
 	{
-		TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
-		Payload->SetStringField(TEXT("signal_id"), EmitSignalId);
-		Payload->SetStringField(TEXT("source"), GetOwner() ? GetOwner()->GetName() : TEXT("interactable"));
-		FHalloramaTraceLogger::GetDefault()->LogEvent(TEXT("signal_emitted"), Payload);
+		if (UHalloramaSignalBusSubsystem* SB = ResolveSB())
+		{
+			SB->EmitSignal(EmitSignalId, GetOwner() ? GetOwner()->GetName() : TEXT("interactable"));
+		}
+		else
+		{
+			TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+			Payload->SetStringField(TEXT("signal_id"), EmitSignalId);
+			Payload->SetStringField(TEXT("source"), GetOwner() ? GetOwner()->GetName() : TEXT("interactable"));
+			FHalloramaTraceLogger::GetDefault()->LogEvent(TEXT("signal_emitted"), Payload);
+		}
 	}
 	RefreshCachedPrompt();
 	OutFeedback = FString::Printf(TEXT("%s -> %s=%u (%s)"), *InteractLabel, *TargetVarKey.ToString(), TargetStateValue, *HalloramaStringUtil::SetResultToString(Res));
