@@ -7,6 +7,7 @@
 class UInputMappingContext;
 class UInputAction;
 struct FInputActionValue;
+struct FHalloramaDialogueViewModel;
 enum class EHalloramaWarpPhase : uint8;
 
 /**
@@ -25,7 +26,9 @@ public:
 	void TriggerQuickLoad();
 	void TogglePauseCursor();
 
-	bool IsGameplayInputLocked() const { return bLockedByDevBar || bLockedByCutscene || bLockedByPause || bLockedByWarp; }
+	bool IsGameplayInputLocked() const { return bLockedByDevBar || bLockedByCutscene || bLockedByDialogue || bLockedByPause || bLockedByWarp; }
+	bool IsLockedByDialogue() const { return bLockedByDialogue; }
+	void RouteNumberKeyAction(int32 SlotIndex);
 
 protected:
 	virtual void BeginPlay() override;
@@ -49,9 +52,15 @@ private:
 	void OnCrouchToggle();
 	void OnJump();
 	void OnInteract();
+	void OnSlot1();
+	void OnSlot2();
+	void OnSlot3();
+	void OnSlot4();
+	void OnDash();
 
 	void HandleDevBarToggled(bool bVisible);
 	void HandleCutsceneStateChanged(const FString& CutsceneId, bool bPlaying, double DurationSec, bool bAutoDuck);
+	void HandleDialogueStateChanged(bool bActive, const FHalloramaDialogueViewModel& View);
 	void HandleWarpCurtainChanged(float Alpha, EHalloramaWarpPhase Phase);
 
 	// GC-safe transient Enhanced Input assets (zero binary .uasset bloat).
@@ -85,13 +94,30 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> IA_Pause;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> IA_Slot1;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> IA_Slot2;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> IA_Slot3;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> IA_Slot4;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> IA_Dash;
+
 	bool bLockedByDevBar = false;
 	bool bLockedByCutscene = false;
+	bool bLockedByDialogue = false;
 	bool bLockedByPause = false;
 	bool bLockedByWarp = false;
 
 	FDelegateHandle DevBarHandle;
 	FDelegateHandle CutsceneHandle;
+	FDelegateHandle DialogueHandle;
 	FDelegateHandle WarpHandle;
 	FDelegateHandle FocusHandle;
 };

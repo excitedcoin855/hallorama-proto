@@ -126,6 +126,18 @@ def _spawn_entity_actor(actor_sub, entity_doc, loc):
     base_path = entity_doc.get("ue_asset_path") or f"/Game/Entities/{safe_folder}"
     world_var = entity_doc.get("world_var", "")
 
+    # Phase 8: spawn AHalloramaNPCCharacter automatically when entity declares behavior_id
+    if entity_doc.get("behavior_id") and hasattr(unreal, "HalloramaNPCCharacter"):
+        npc = actor_sub.spawn_actor_from_class(unreal.HalloramaNPCCharacter, loc)
+        if not npc:
+            raise RuntimeError(f"Failed spawning AHalloramaNPCCharacter for {eid}")
+        npc.set_actor_label(safe_folder)
+        npc.set_editor_property("entity_id", eid)
+        npc.set_editor_property("behavior_id", str(entity_doc["behavior_id"]))
+        if entity_doc.get("dialogue_tree_id"):
+            npc.set_editor_property("dialogue_tree_id", str(entity_doc["dialogue_tree_id"]))
+        return npc
+
     act = actor_sub.spawn_actor_from_class(unreal.HalloramaEntityActor, loc)
     if not act:
         raise RuntimeError(f"Failed spawning AHalloramaEntityActor for {eid}")

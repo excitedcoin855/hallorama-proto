@@ -27,12 +27,19 @@ public:
 	void SetInteractPrompt(const FString& PromptText);
 	void ShowToast(const FString& Message, float DurationSec = 2.8f);
 	void ClearToast();
+	void SetResourceBars(float Stamina, float MaxStamina, float Focus, float MaxFocus);
+	void SetAlertStatusText(const FString& AlertText);
+	void SetActiveTagPill(const FString& TagText);
 
 	// Read-only snapshots for headless Automation Tests
 	FString GetDistrictBadgeText() const { return LastDistrictBadge; }
 	FString GetInteractPrompt() const { return LastInteractPrompt; }
 	FString GetToastText() const { return LastToastText; }
 	FString GetSubtitleText() const { return LastSubtitleText; }
+	FString GetAlertStatusText() const { return LastAlertStatus; }
+	FString GetActiveTagPill() const { return LastTagPill; }
+	float GetStaminaFraction() const { return LastStaminaFrac; }
+	float GetFocusFraction() const { return LastFocusFrac; }
 	bool IsMusicDuckIndicatorActive() const { return bLastAutoDuck; }
 	float GetCurtainAlpha() const { return LastCurtainAlpha; }
 	bool IsDeadlineVisible() const { return bLastDeadlineActive; }
@@ -61,6 +68,10 @@ private:
 	float LastCurtainAlpha = 0.0f;
 	bool bLastDeadlineActive = false;
 	double LastDeadlineSec = 0.0;
+	float LastStaminaFrac = 1.0f;
+	float LastFocusFrac = 1.0f;
+	FString LastAlertStatus = TEXT("UNAWARE");
+	FString LastTagPill;
 
 	FDelegateHandle DeadlineHandle;
 	FDelegateHandle DialogueFiredHandle;

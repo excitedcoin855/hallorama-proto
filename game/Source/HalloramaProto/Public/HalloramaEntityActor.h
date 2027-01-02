@@ -10,6 +10,7 @@ class UStaticMesh;
 class UMaterialInterface;
 class UHalloramaWorldStateSubsystem;
 class UHalloramaInteractableComponent;
+class UHalloramaDestructionComponent;
 
 USTRUCT(BlueprintType)
 struct HALLORAMAPROTO_API FHalloramaEntityStateVisual
@@ -77,6 +78,7 @@ public:
 	int32 GetSwapCount() const { return SwapCount; }
 	UStaticMeshComponent* GetMeshComponent() const { return MeshComponent; }
 	UHalloramaInteractableComponent* GetInteractableComponent() const { return InteractableComponent; }
+	UHalloramaDestructionComponent* GetDestructionComponent() const { return DestructionComponent; }
 
 	/** Configures default vertical-slice interaction metadata by EntityId (no-op for props). */
 	UFUNCTION(BlueprintCallable, Category = "Hallorama")
@@ -101,6 +103,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hallorama", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UHalloramaInteractableComponent> InteractableComponent;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UHalloramaDestructionComponent> DestructionComponent;
 
 	TWeakObjectPtr<UHalloramaWorldStateSubsystem> BoundWorldState;
 	FDelegateHandle SubscriptionHandle;

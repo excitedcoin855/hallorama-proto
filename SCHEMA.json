@@ -398,13 +398,14 @@
       "properties": {
         "action_type": {
           "type": "string",
-          "enum": ["set_world_var", "sky_warp", "cutscene", "signal", "aria_rescue_or_beacon"]
+          "enum": ["set_world_var", "sky_warp", "cutscene", "signal", "dialogue", "aria_rescue_or_beacon"]
         },
         "label": { "type": "string", "minLength": 1 },
         "target_var": { "$ref": "#/$defs/dynamic_var_key" },
         "target_value": { "$ref": "#/$defs/uint8" },
         "trigger_deadline_id": { "type": "string", "minLength": 1 },
         "trigger_cutscene_id": { "type": "string", "minLength": 1 },
+        "trigger_dialogue_tree_id": { "type": "string", "minLength": 1 },
         "target_district_id": { "$ref": "#/$defs/district_id" },
         "emit_signal_id": { "$ref": "#/$defs/signal_id" },
         "warp_duration_sec": { "type": "number", "minimum": 0.1, "maximum": 10.0 },
@@ -979,6 +980,23 @@
                     "label": { "type": "string", "minLength": 1 },
                     "next_node_id": { "type": ["string", "null"] },
                     "requires": { "type": "array", "items": { "$ref": "#/$defs/world_var_condition" } },
+                    "required_tags": { "type": "array", "items": { "$ref": "#/$defs/gameplay_tag" } },
+                    "blocked_by_tags": { "type": "array", "items": { "$ref": "#/$defs/gameplay_tag" } },
+                    "required_stats": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["stat", "op", "value"],
+                        "properties": {
+                          "stat": { "type": "string", "minLength": 1 },
+                          "op": { "type": "string", "enum": ["==", "!=", ">=", "<=", ">", "<"] },
+                          "value": { "type": "number" }
+                        }
+                      }
+                    },
+                    "grants_tags": { "type": "array", "items": { "$ref": "#/$defs/gameplay_tag" } },
+                    "removes_tags": { "type": "array", "items": { "$ref": "#/$defs/gameplay_tag" } },
                     "effects": { "type": "array", "items": { "$ref": "#/$defs/world_var_effect" } },
                     "emits_signals": { "type": "array", "items": { "$ref": "#/$defs/signal_id" } }
                   }
@@ -1003,6 +1021,24 @@
         "description": { "type": "string" },
         "granted_tags": { "type": "array", "items": { "$ref": "#/$defs/gameplay_tag" } },
         "blocked_by_tags": { "type": "array", "items": { "$ref": "#/$defs/gameplay_tag" } },
+        "removes_tags": { "type": "array", "items": { "$ref": "#/$defs/gameplay_tag" } },
+        "range": { "type": "number", "minimum": 0 },
+        "target_mode": { "type": "string", "enum": ["self", "single", "radius", "dash"] },
+        "dash_distance": { "type": "number", "minimum": 0 },
+        "duration_sec": { "type": "number", "minimum": 0 },
+        "attribute_modifiers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["attribute", "op", "value"],
+            "properties": {
+              "attribute": { "type": "string", "minLength": 1 },
+              "op": { "type": "string", "enum": ["add", "multiply", "override"] },
+              "value": { "type": "number" }
+            }
+          }
+        },
         "cost": {
           "type": "object",
           "additionalProperties": false,
@@ -1060,6 +1096,23 @@
           }
         },
         "gameplay_tags": { "type": "array", "items": { "$ref": "#/$defs/gameplay_tag" } },
+        "perception": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sight_radius": { "type": "number", "minimum": 0 },
+            "lose_sight_radius": { "type": "number", "minimum": 0 },
+            "peripheral_vision_deg": { "type": "number", "minimum": 0, "maximum": 180 },
+            "hearing_range": { "type": "number", "minimum": 0 },
+            "suspicion_gain_per_sec": { "type": "number", "minimum": 0 },
+            "suspicion_decay_per_sec": { "type": "number", "minimum": 0 },
+            "suspicion_threshold": { "type": "number", "minimum": 0 },
+            "hostile_threshold": { "type": "number", "minimum": 0 },
+            "pierces_disguise": { "type": "boolean" },
+            "disguise_pierce_radius": { "type": "number", "minimum": 0 },
+            "faction_tag": { "$ref": "#/$defs/gameplay_tag" }
+          }
+        },
         "notes": { "type": "string" }
       }
     },
@@ -1080,6 +1133,7 @@
         "result_state": { "type": "integer", "enum": [1, 2] },
         "persistence": { "$ref": "#/$defs/persistence_mode" },
         "debris_asset_ref": { "type": "string", "minLength": 1 },
+        "vfx_cue": { "type": "string" },
         "effects": { "type": "array", "items": { "$ref": "#/$defs/world_var_effect" } },
         "emits_signals": { "type": "array", "items": { "$ref": "#/$defs/signal_id" } },
         "notes": { "type": "string" }

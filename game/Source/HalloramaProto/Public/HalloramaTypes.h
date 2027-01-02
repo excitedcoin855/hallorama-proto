@@ -97,7 +97,8 @@ enum class EHalloramaInteractAction : uint8
 	SkyWarp,
 	AriaRescueOrBeacon,
 	EmitSignal,
-	PlayCutscene
+	PlayCutscene,
+	StartDialogue
 };
 
 struct HALLORAMAPROTO_API FHalloramaEntityInteractionConfig
@@ -109,6 +110,7 @@ struct HALLORAMAPROTO_API FHalloramaEntityInteractionConfig
 	uint8 TargetStateValue = 1;
 	FString TriggerDeadlineId;
 	FString TriggerCutsceneId;
+	FString TriggerDialogueTreeId;
 	FString TargetDistrictId;
 	FString EmitSignalId;
 	float WarpDurationSec = 0.8f;
@@ -139,6 +141,11 @@ namespace HalloramaRepoPaths
 	HALLORAMAPROTO_API FString GetMissionsDir();
 	HALLORAMAPROTO_API FString GetCutscenesDir();
 	HALLORAMAPROTO_API FString GetSignalsDir();
+	HALLORAMAPROTO_API FString GetAbilitiesDir();
+	HALLORAMAPROTO_API FString GetAnimSequencesDir();
+	HALLORAMAPROTO_API FString GetAiBehaviorsDir();
+	HALLORAMAPROTO_API FString GetDialogueTreesDir();
+	HALLORAMAPROTO_API FString GetDestructionRulesDir();
 	HALLORAMAPROTO_API FString GetLogsDir();
 	HALLORAMAPROTO_API FString GetRuntimeLogPath();
 	HALLORAMAPROTO_API FString GetDefaultSaveDir();

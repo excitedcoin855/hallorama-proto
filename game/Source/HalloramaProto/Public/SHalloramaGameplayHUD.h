@@ -25,6 +25,9 @@ public:
 	void SetSubtitleDisplay(bool bVisible, const FString& Speaker, const FString& Text, bool bAutoDuck);
 	void SetToastMessage(const FString& Text);
 	void SetCurtainAlpha(float Alpha);
+	void SetResourceBars(float StaminaFrac, float FocusFrac);
+	void SetAlertStatus(const FString& AlertText);
+	void SetActiveTagPill(const FString& TagText);
 
 private:
 	TSharedPtr<STextBlock> DistrictText;
@@ -41,4 +44,8 @@ private:
 	TSharedPtr<SBorder> ToastBox;
 	TSharedPtr<STextBlock> ToastText;
 	TSharedPtr<SBorder> CurtainBorder;
+	TSharedPtr<SProgressBar> StaminaBar;
+	TSharedPtr<SProgressBar> FocusBar;
+	TSharedPtr<STextBlock> AlertText;
+	TSharedPtr<STextBlock> TagPillText;
 };

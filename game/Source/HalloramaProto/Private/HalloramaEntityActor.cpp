@@ -1,5 +1,6 @@
 #include "HalloramaEntityActor.h"
 #include "HalloramaInteractableComponent.h"
+#include "HalloramaDestructionComponent.h"
 #include "HalloramaWorldStateSubsystem.h"
 #include "HalloramaTraceLogger.h"
 #include "HalloramaProtoModule.h"
@@ -303,6 +304,7 @@ bool AHalloramaEntityActor::ConfigureFromEntityJson(const FString& EntityJsonPat
 			else if (Lower == TEXT("aria_rescue_or_beacon")) InteractionConfig.ActionType = EHalloramaInteractAction::AriaRescueOrBeacon;
 			else if (Lower == TEXT("signal")) InteractionConfig.ActionType = EHalloramaInteractAction::EmitSignal;
 			else if (Lower == TEXT("cutscene")) InteractionConfig.ActionType = EHalloramaInteractAction::PlayCutscene;
+			else if (Lower == TEXT("dialogue")) InteractionConfig.ActionType = EHalloramaInteractAction::StartDialogue;
 			else InteractionConfig.ActionType = EHalloramaInteractAction::SetWorldVar;
 		}
 		(*IntObjPtr)->TryGetStringField(TEXT("label"), InteractionConfig.Label);
@@ -318,6 +320,7 @@ bool AHalloramaEntityActor::ConfigureFromEntityJson(const FString& EntityJsonPat
 		}
 		(*IntObjPtr)->TryGetStringField(TEXT("trigger_deadline_id"), InteractionConfig.TriggerDeadlineId);
 		(*IntObjPtr)->TryGetStringField(TEXT("trigger_cutscene_id"), InteractionConfig.TriggerCutsceneId);
+		(*IntObjPtr)->TryGetStringField(TEXT("trigger_dialogue_tree_id"), InteractionConfig.TriggerDialogueTreeId);
 		(*IntObjPtr)->TryGetStringField(TEXT("target_district_id"), InteractionConfig.TargetDistrictId);
 		(*IntObjPtr)->TryGetStringField(TEXT("emit_signal_id"), InteractionConfig.EmitSignalId);
 		double WarpSec = 0.8;
@@ -330,6 +333,14 @@ bool AHalloramaEntityActor::ConfigureFromEntityJson(const FString& EntityJsonPat
 		{
 			InteractionConfig.TriggerRadius = static_cast<float>(Radius);
 		}
+	}
+
+	if (DestructionRuleIds.Num() > 0 && !DestructionComponent)
+	{
+		DestructionComponent = NewObject<UHalloramaDestructionComponent>(this, TEXT("HalloramaDestruction"));
+		DestructionComponent->RegisterComponent();
+		FString RuleErr;
+		DestructionComponent->LoadRulesForEntity(EntityId, DestructionRuleIds, HalloramaRepoPaths::GetDestructionRulesDir(), RuleErr);
 	}
 
 	CurrentAppliedState = 255;

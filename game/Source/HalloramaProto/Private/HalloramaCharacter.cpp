@@ -1,7 +1,12 @@
 #include "HalloramaCharacter.h"
 #include "HalloramaInteractableComponent.h"
+#include "HalloramaAttributeSet.h"
+#include "HalloramaAbilitySubsystem.h"
+#include "HalloramaFluidTraversalComponent.h"
+#include "AbilitySystemComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Engine/GameInstance.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 AHalloramaCharacter::AHalloramaCharacter()
@@ -18,6 +23,10 @@ AHalloramaCharacter::AHalloramaCharacter()
 	FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
 	FirstPersonCamera->bUsePawnControlRotation = true;
 
+	AbilitySystemComponent = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("HalloramaASC"));
+	AttributeSet = CreateDefaultSubobject<UHalloramaAttributeSet>(TEXT("HalloramaAttributes"));
+	FluidTraversal = CreateDefaultSubobject<UHalloramaFluidTraversalComponent>(TEXT("HalloramaFluidTraversal"));
+
 	if (UCharacterMovementComponent* Move = GetCharacterMovement())
 	{
 		Move->MaxWalkSpeed = 480.0f;
@@ -32,6 +41,17 @@ AHalloramaCharacter::AHalloramaCharacter()
 void AHalloramaCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	if (AbilitySystemComponent)
+	{
+		AbilitySystemComponent->InitAbilityActorInfo(this, this);
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UHalloramaAbilitySubsystem* AS = GI->GetSubsystem<UHalloramaAbilitySubsystem>())
+			{
+				AS->GrantAllAbilitiesToASC(AbilitySystemComponent, this, this);
+			}
+		}
+	}
 	if (UCapsuleComponent* Cap = GetCapsuleComponent())
 	{
 		Cap->OnComponentBeginOverlap.AddDynamic(this, &AHalloramaCharacter::HandleCapsuleBeginOverlap);
@@ -177,6 +197,41 @@ bool AHalloramaCharacter::HandleInteractAction(FString& OutFeedback)
 	// Deterministic focus & prompt refresh immediately after state mutation
 	RefreshInteractFocus();
 	return bOk;
+}
+
+bool AHalloramaCharacter::ActivateQuickSlot(int32 SlotIndex, FString& OutFeedback)
+{
+	if (!AbilitySystemComponent)
+	{
+		OutFeedback = TEXT("ASC missing");
+		return false;
+	}
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UHalloramaAbilitySubsystem* AS = GI->GetSubsystem<UHalloramaAbilitySubsystem>())
+		{
+			const FString AbilityId = AS->GetQuickSlotAbility(SlotIndex);
+			if (AbilityId.IsEmpty())
+			{
+				OutFeedback = FString::Printf(TEXT("Quick-slot %d empty"), SlotIndex + 1);
+				return false;
+			}
+			return AS->ActivateAbilityById(AbilitySystemComponent, AbilityId, OutFeedback);
+		}
+	}
+	OutFeedback = TEXT("AbilitySubsystem unavailable");
+	return false;
+}
+
+bool AHalloramaCharacter::TriggerDash(FString& OutFeedback)
+{
+	if (FluidTraversal && FluidTraversal->ExecuteDashImpulse(GetActorForwardVector(), 450.0f, 0.18f))
+	{
+		OutFeedback = TEXT("Dash");
+		return true;
+	}
+	OutFeedback = TEXT("Dash unavailable");
+	return false;
 }
 
 void AHalloramaCharacter::HandleCapsuleBeginOverlap(

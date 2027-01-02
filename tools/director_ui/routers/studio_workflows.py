@@ -111,13 +111,25 @@ class BuildAndPlayRequest(BaseModel):
 
 def _collect_cartridge_gameplay_tags(data_dir: Path) -> list[str]:
     tags: set[str] = set()
+    tag_list_keys = {
+        "gameplay_tags",
+        "granted_tags",
+        "required_tags",
+        "blocked_tags",
+        "blocked_by_tags",
+        "grants_tags",
+        "removes_tags",
+        "locomotion_tags",
+    }
     def _walk(obj: Any) -> None:
         if isinstance(obj, dict):
             for k, v in obj.items():
-                if k in ("gameplay_tags", "granted_tags", "required_tags", "blocked_tags") and isinstance(v, list):
+                if k in tag_list_keys and isinstance(v, list):
                     for item in v:
                         if isinstance(item, str) and item.strip():
                             tags.add(item.strip())
+                elif k in ("faction_tag", "trigger_tag") and isinstance(v, str) and v.strip():
+                    tags.add(v.strip())
                 else:
                     _walk(v)
         elif isinstance(obj, list):

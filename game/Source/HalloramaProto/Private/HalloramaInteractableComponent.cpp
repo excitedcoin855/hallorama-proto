@@ -4,6 +4,7 @@
 #include "HalloramaCutsceneSubsystem.h"
 #include "HalloramaSkyWarpSubsystem.h"
 #include "HalloramaSignalBusSubsystem.h"
+#include "HalloramaDialogueSubsystem.h"
 #include "HalloramaTraceLogger.h"
 #include "Components/SphereComponent.h"
 #include "Dom/JsonObject.h"
@@ -75,6 +76,7 @@ void UHalloramaInteractableComponent::ApplyInteractionConfig(const FHalloramaEnt
 	TargetStateValue = Config.TargetStateValue;
 	TriggerDeadlineId = Config.TriggerDeadlineId;
 	TriggerCutsceneId = Config.TriggerCutsceneId;
+	TriggerDialogueTreeId = Config.TriggerDialogueTreeId;
 	TargetDistrictId = Config.TargetDistrictId;
 	EmitSignalId = Config.EmitSignalId;
 	WarpDurationSec = Config.WarpDurationSec;
@@ -262,6 +264,21 @@ bool UHalloramaInteractableComponent::ExecuteInteract(AActor* InstigatorActor, F
 		RefreshCachedPrompt();
 		OutFeedback = FString::Printf(TEXT("%s -> %s"), *InteractLabel, *EmitSignalId);
 		return true;
+	}
+
+	if (ActionType == EHalloramaInteractAction::StartDialogue)
+	{
+		UHalloramaDialogueSubsystem* Dlg = nullptr;
+		if (UWorld* W = GetWorld()) if (UGameInstance* GI = W->GetGameInstance()) Dlg = GI->GetSubsystem<UHalloramaDialogueSubsystem>();
+		if (!Dlg || TriggerDialogueTreeId.IsEmpty())
+		{
+			OutFeedback = TEXT("DialogueSubsystem or TreeId unavailable");
+			return false;
+		}
+		FString DlgErr;
+		const bool bOk = Dlg->StartDialogue(TriggerDialogueTreeId, DlgErr);
+		OutFeedback = bOk ? FString::Printf(TEXT("Dialogue: %s"), *TriggerDialogueTreeId) : DlgErr;
+		return bOk;
 	}
 
 	if (ActionType == EHalloramaInteractAction::PlayCutscene)

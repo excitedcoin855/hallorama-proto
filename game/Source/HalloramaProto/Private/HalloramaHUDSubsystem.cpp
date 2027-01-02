@@ -235,3 +235,31 @@ void UHalloramaHUDSubsystem::HandleWarpCurtainChanged(float Alpha, EHalloramaWar
 		HudWidget->SetCurtainAlpha(Alpha);
 	}
 }
+
+void UHalloramaHUDSubsystem::SetResourceBars(float Stamina, float MaxStamina, float Focus, float MaxFocus)
+{
+	LastStaminaFrac = MaxStamina > 0.0f ? FMath::Clamp(Stamina / MaxStamina, 0.0f, 1.0f) : 0.0f;
+	LastFocusFrac = MaxFocus > 0.0f ? FMath::Clamp(Focus / MaxFocus, 0.0f, 1.0f) : 0.0f;
+	if (HudWidget.IsValid())
+	{
+		HudWidget->SetResourceBars(LastStaminaFrac, LastFocusFrac);
+	}
+}
+
+void UHalloramaHUDSubsystem::SetAlertStatusText(const FString& AlertText)
+{
+	LastAlertStatus = AlertText;
+	if (HudWidget.IsValid())
+	{
+		HudWidget->SetAlertStatus(AlertText);
+	}
+}
+
+void UHalloramaHUDSubsystem::SetActiveTagPill(const FString& TagText)
+{
+	LastTagPill = TagText;
+	if (HudWidget.IsValid())
+	{
+		HudWidget->SetActiveTagPill(TagText);
+	}
+}

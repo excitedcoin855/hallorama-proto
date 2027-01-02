@@ -11,6 +11,7 @@ class UHalloramaDeadlineSubsystem;
 class UHalloramaCutsceneSubsystem;
 class UHalloramaSkyWarpSubsystem;
 class UHalloramaSignalBusSubsystem;
+class UHalloramaDialogueSubsystem;
 
 /**
  * Reusable event-driven interactable component (zero Tick polling).
@@ -42,6 +43,9 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Interact")
 	FString TriggerCutsceneId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Interact")
+	FString TriggerDialogueTreeId;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallorama|Interact")
 	FString TargetDistrictId;

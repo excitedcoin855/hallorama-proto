@@ -197,6 +197,31 @@ FString HalloramaRepoPaths::GetSignalsDir()
 	return FPaths::Combine(ResolveActiveDataDir(), TEXT("signals"));
 }
 
+FString HalloramaRepoPaths::GetAbilitiesDir()
+{
+	return FPaths::Combine(ResolveActiveDataDir(), TEXT("abilities"));
+}
+
+FString HalloramaRepoPaths::GetAnimSequencesDir()
+{
+	return FPaths::Combine(ResolveActiveDataDir(), TEXT("animation_sequences"));
+}
+
+FString HalloramaRepoPaths::GetAiBehaviorsDir()
+{
+	return FPaths::Combine(ResolveActiveDataDir(), TEXT("ai_behaviors"));
+}
+
+FString HalloramaRepoPaths::GetDialogueTreesDir()
+{
+	return FPaths::Combine(ResolveActiveDataDir(), TEXT("dialogue_trees"));
+}
+
+FString HalloramaRepoPaths::GetDestructionRulesDir()
+{
+	return FPaths::Combine(ResolveActiveDataDir(), TEXT("destruction_rules"));
+}
+
 FString HalloramaRepoPaths::GetLogsDir()
 {
 	return FPaths::Combine(GetRepoRoot(), TEXT("logs"));
