@@ -61,10 +61,16 @@ public:
 	UStaticMeshComponent* GetMeshComponent() const { return MeshComponent; }
 
 protected:
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void PostLoad() override;
+#if WITH_EDITOR
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+#endif
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	void ApplyPreviewVisualFromSlot(uint8 SlotIndex);
 	void HandleWorldVarChanged(FName VarKey, uint8 OldValue, uint8 NewValue, const FString& Reason);
 	void UnbindWorldState();
 

@@ -6,13 +6,14 @@ LFS-lock-safe: skips read-only locked maps (`skipped_locked_readonly`) and, unle
 
 Usage (UE 5.8 headless Python 3.11.8):
     UnrealEditor-Cmd.exe HalloramaProto.uproject -ExecutePythonScript=build_district_maps.py -- --all
-    UnrealEditor-Cmd.exe HalloramaProto.uproject -ExecutePythonScript=build_district_maps.py -- --districts D04 D08
+    UnrealEditor-Cmd.exe HalloramaProto.uproject -ExecutePythonScript=build_district_maps.py -- --districts D01 D12 --force-overwrite
 """
 
 import argparse
 import json
 import math
 import os
+import stat
 import sys
 
 import unreal
@@ -29,6 +30,12 @@ DEFAULT_PLACEMENTS = {
         ("D12.SkyGate.01", (400, 0, 0)),
         ("D12.AriaRescue", (750, 0, 0)),
     ],
+}
+
+# Explicit PlayerStart spawn/look-at overrides so districts open framed on-deck.
+DEFAULT_PLAYER_STARTS = {
+    "D01": (unreal.Vector(-150, -350, 110), unreal.Vector(50, 200, 60)),
+    "D12": (unreal.Vector(-150, 0, 110), unreal.Vector(500, 0, 60)),
 }
 
 
@@ -48,6 +55,16 @@ def _hex_to_linear(hex_str):
     g = int(h[2:4], 16) / 255.0
     b = int(h[4:6], 16) / 255.0
     return unreal.LinearColor(r ** 2.2, g ** 2.2, b ** 2.2, 1.0)
+
+
+def _look_at_rotator(origin, target):
+    dx = float(target.x - origin.x)
+    dy = float(target.y - origin.y)
+    dz = float(target.z - origin.z)
+    horiz = math.sqrt(dx * dx + dy * dy)
+    yaw = math.degrees(math.atan2(dy, dx))
+    pitch = math.degrees(math.atan2(dz, max(horiz, 1e-4)))
+    return unreal.Rotator(roll=0.0, pitch=pitch, yaw=yaw)
 
 
 def _map_disk_paths(repo_root, map_path):
@@ -98,16 +115,42 @@ def _spawn_entity_actor(actor_sub, entity_doc, loc):
         act.set_editor_property("world_var_key", world_var)
 
     visuals = []
+    intact_mesh = None
+    intact_mat = None
+    intact_vis = True
+    intact_col = True
     for slot_key in ("Intact_0", "Taken_1", "Broken_2"):
         slot_doc = entity_doc["states"][slot_key]
         tag = slot_key.lower()
+        sm_asset = _load_or_none(f"{base_path}/SM_{slug}_{tag}")
+        mi_asset = _load_or_none(f"{base_path}/MI_{slug}_{tag}")
+        vis = bool(slot_doc.get("visible", True))
+        col = bool(slot_doc.get("collision", True))
+        if slot_key == "Intact_0":
+            intact_mesh = sm_asset
+            intact_mat = mi_asset
+            intact_vis = vis
+            intact_col = col
         v = unreal.HalloramaEntityStateVisual()
-        v.set_editor_property("mesh", _load_or_none(f"{base_path}/SM_{slug}_{tag}"))
-        v.set_editor_property("material", _load_or_none(f"{base_path}/MI_{slug}_{tag}"))
-        v.set_editor_property("visible", bool(slot_doc.get("visible", True)))
-        v.set_editor_property("collision", bool(slot_doc.get("collision", True)))
+        v.set_editor_property("mesh", sm_asset)
+        v.set_editor_property("material", mi_asset)
+        v.set_editor_property("visible", vis)
+        v.set_editor_property("collision", col)
         visuals.append(v)
     act.set_editor_property("state_visuals", visuals)
+
+    # Directly assign Intact_0 preview mesh & material on the StaticMeshComponent so
+    # actors render immediately in the UE Editor viewport without waiting for BeginPlay().
+    smc = act.get_component_by_class(unreal.StaticMeshComponent)
+    if smc:
+        if intact_mesh:
+            smc.set_static_mesh(intact_mesh)
+        if intact_mat:
+            smc.set_material(0, intact_mat)
+        smc.set_visibility(intact_vis, True)
+        smc.set_collision_enabled(
+            unreal.CollisionEnabled.QUERY_AND_PHYSICS if intact_col else unreal.CollisionEnabled.NO_COLLISION
+        )
     return act
 
 
@@ -136,41 +179,93 @@ def _build_or_skip_district(repo_root, dist_doc, entities_by_id, force_overwrite
     actor_sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     editor_sub = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
 
-    if not level_sub.new_level(map_path):
-        raise RuntimeError(f"Failed creating level {map_path}")
+    if os.path.exists(umap_disk) and force_overwrite:
+        # Clear local read-only bit on explicitly forced rebuilds (Git LFS lockable files).
+        if not os.access(umap_disk, os.W_OK):
+            os.chmod(umap_disk, stat.S_IWRITE | stat.S_IREAD)
+        if os.path.isdir(ext_dir):
+            for root_d, _, files in os.walk(ext_dir):
+                for fn in files:
+                    fp = os.path.join(root_d, fn)
+                    if not os.access(fp, os.W_OK):
+                        os.chmod(fp, stat.S_IWRITE | stat.S_IREAD)
+        if not level_sub.load_level(map_path):
+            raise RuntimeError(f"Failed loading existing level {map_path} for --force-overwrite")
+        for existing in list(actor_sub.get_all_level_actors()):
+            cls_name = existing.get_class().get_name()
+            if cls_name in ("WorldSettings", "DefaultPhysicsVolume", "Brush"):
+                continue
+            actor_sub.destroy_actor(existing)
+    else:
+        if not level_sub.new_level(map_path):
+            raise RuntimeError(f"Failed creating level {map_path}")
 
     world = editor_sub.get_editor_world()
     if not unreal.HalloramaEditorMapUtils.set_level_use_external_actors(world, True):
         raise RuntimeError(f"Failed enabling OFPA on {map_path}")
 
     atm = dist_doc["atmosphere"]
-    sun = actor_sub.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 800), unreal.Rotator(-42, 30, 0))
+
+    # NOTE: UE Python Rotator positional args are (roll, pitch, yaw) — always use keywords!
+    # Pitch -42° shines DOWN onto the deck (positive pitch shines UP from below the horizon).
+    sun_rot = unreal.Rotator(roll=0.0, pitch=-42.0, yaw=30.0)
+    sun = actor_sub.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 800), sun_rot)
     if sun:
         sun.set_actor_label(f"{did}_Sun")
         sun_comp = sun.get_component_by_class(unreal.DirectionalLightComponent)
         if sun_comp:
-            sun_comp.set_editor_property("intensity", 6.0 * float(atm.get("ambient_intensity", 1.0)) + 2.0)
+            sun_comp.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+            sun_intensity = max(6.0, 6.0 * float(atm.get("ambient_intensity", 1.0)) + 2.5)
+            sun_comp.set_editor_property("intensity", sun_intensity)
             sun_comp.set_editor_property("cast_volumetric_shadow", True)
+            sun_comp.set_editor_property("atmosphere_sun_light", True)
+
+    # SkyAtmosphere provides visible sky gradient + lighting source for real-time SkyLight capture.
+    sky_atm = actor_sub.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0))
+    if sky_atm:
+        sky_atm.set_actor_label(f"{did}_SkyAtmosphere")
 
     sky = actor_sub.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 600))
     if sky:
         sky.set_actor_label(f"{did}_SkyLight")
+        sky_comp = sky.get_component_by_class(unreal.SkyLightComponent)
+        if sky_comp:
+            sky_comp.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+            sky_comp.set_editor_property("intensity", 1.25)
+            sky_comp.set_editor_property("real_time_capture", True)
+            try:
+                sky_comp.recapture_sky()
+            except Exception:
+                pass
 
     fog = actor_sub.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, 0))
     if fog:
         fog.set_actor_label(f"{did}_VolumetricFog")
         fog_comp = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
         if fog_comp:
-            fog_comp.set_editor_property("fog_density", float(atm["fog_density"]))
+            fog_density = min(float(atm["fog_density"]), 0.03)
+            fog_comp.set_editor_property("fog_density", fog_density)
             fog_comp.set_volumetric_fog(True)
             fog_comp.set_editor_property("fog_inscattering_luminance", _hex_to_linear(atm["fog_color_hex"]))
 
-    entry = (dist_doc.get("warp_entry_points") or [{"entry_id": "default", "location": [0, 0, 100]}])[0]
-    ex, ey, ez = entry["location"]
-    ps = actor_sub.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(float(ex), float(ey), float(ez)))
-    if ps:
-        ps.set_actor_label(f"{did}_{entry['entry_id']}")
+    # PlayerStart facing district landmark(s)
+    if did in DEFAULT_PLAYER_STARTS:
+        ps_loc, ps_target = DEFAULT_PLAYER_STARTS[did]
+        ps_rot = _look_at_rotator(ps_loc, ps_target)
+        entry_id = (dist_doc.get("warp_entry_points") or [{"entry_id": "default"}])[0]["entry_id"]
+    else:
+        entry = (dist_doc.get("warp_entry_points") or [{"entry_id": "default", "location": [0, 0, 100]}])[0]
+        ex, ey, ez = entry["location"]
+        ps_loc = unreal.Vector(float(ex), float(ey), float(ez))
+        ps_target = unreal.Vector(250, 0, 50)
+        ps_rot = _look_at_rotator(ps_loc, ps_target)
+        entry_id = entry["entry_id"]
 
+    ps = actor_sub.spawn_actor_from_class(unreal.PlayerStart, ps_loc, ps_rot)
+    if ps:
+        ps.set_actor_label(f"{did}_{entry_id}")
+
+    # Floating district deck slab (top surface at Z=0, spanning ±1200cm in X/Y)
     cube_mesh = _load_or_none("/Engine/BasicShapes/Cube")
     mi_taken = _load_or_none("/Game/Materials/Instances/MI_Hallorama_Test_Taken")
     deck = actor_sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, -50))
@@ -185,11 +280,20 @@ def _build_or_skip_district(repo_root, dist_doc, entities_by_id, force_overwrite
         if eid in entities_by_id:
             _spawn_entity_actor(actor_sub, entities_by_id[eid], loc)
 
+    # Frame the Editor viewport camera toward the primary landmark
+    cam_origin = ps_loc + unreal.Vector(0.0, 0.0, 120.0)
+    cam_rot = _look_at_rotator(cam_origin, ps_target)
+    try:
+        editor_sub.set_level_viewport_camera_info(cam_origin, cam_rot)
+    except Exception:
+        pass
+
+    actor_count = len(actor_sub.get_all_level_actors())
     level_sub.save_current_level()
     unreal.EditorAssetLibrary.save_asset(map_path, only_if_is_dirty=False)
     ext_count = _count_files(ext_dir)
-    unreal.log(f"[HALLORAMA] Built OFPA district map {map_path} (ext_actors={ext_count})")
-    return {"district_id": did, "map_path": map_path, "status": "built", "external_actors": ext_count}
+    unreal.log(f"[HALLORAMA] Built OFPA district map {map_path} (actors={actor_count}, ext_actors={ext_count})")
+    return {"district_id": did, "map_path": map_path, "status": "built", "actors": actor_count, "external_actors": ext_count}
 
 
 def _parse_args():

@@ -25,18 +25,67 @@ AHalloramaEntityActor::AHalloramaEntityActor()
 	StateVisuals.SetNum(3);
 }
 
+void AHalloramaEntityActor::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	ApplyPreviewVisualFromSlot(0);
+}
+
+void AHalloramaEntityActor::PostLoad()
+{
+	Super::PostLoad();
+	if (!IsTemplate())
+	{
+		ApplyPreviewVisualFromSlot(0);
+	}
+}
+
+#if WITH_EDITOR
+void AHalloramaEntityActor::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+	Super::PostEditChangeProperty(PropertyChangedEvent);
+	ApplyPreviewVisualFromSlot(0);
+}
+#endif
+
+void AHalloramaEntityActor::ApplyPreviewVisualFromSlot(uint8 SlotIndex)
+{
+	if (!MeshComponent || StateVisuals.Num() <= SlotIndex)
+	{
+		return;
+	}
+	const FHalloramaEntityStateVisual& Visual = StateVisuals[SlotIndex];
+	if (Visual.Mesh)
+	{
+		MeshComponent->SetStaticMesh(Visual.Mesh);
+	}
+	if (Visual.Material)
+	{
+		MeshComponent->SetMaterial(0, Visual.Material);
+	}
+	MeshComponent->SetVisibility(Visual.bVisible, true);
+	MeshComponent->SetCollisionEnabled(Visual.bCollision ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+}
+
 void AHalloramaEntityActor::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (!BoundWorldState.IsValid() && !WorldVarKey.IsNone())
+	if (!BoundWorldState.IsValid())
 	{
-		if (UWorld* World = GetWorld())
+		if (!WorldVarKey.IsNone())
 		{
-			if (UGameInstance* GI = World->GetGameInstance())
+			if (UWorld* World = GetWorld())
 			{
-				BindWorldState(GI->GetSubsystem<UHalloramaWorldStateSubsystem>());
+				if (UGameInstance* GI = World->GetGameInstance())
+				{
+					BindWorldState(GI->GetSubsystem<UHalloramaWorldStateSubsystem>());
+				}
 			}
+		}
+		else
+		{
+			ApplyPreviewVisualFromSlot(0);
 		}
 	}
 }

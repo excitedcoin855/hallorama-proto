@@ -8,14 +8,15 @@
 | **Phase 3** | 2-District Vertical Slice (`D01`->`D12`), `T_m` Rescue Loop & Chaos Bot | `Tested` | `phase3-batch` ingest (9 GLBs, 11 PNGs), UBT `20/20`, UE sync (`synced=7, skipped=0`), OFPA (`L_D01_Foundry`: 10, `L_D12_Spire`: 7), `Hallorama.Phase1+Phase2+Phase3` `12/12`, `chaos_bot` 1,000 runs OK, `validate data` OK, `pytest` `46/46` |
 | **Phase 4** | Mission Wire Board & Master-Clock Cutscene Studio UI (`T_cs`) | `Tested` | UBT `12/12` + `4/4` ok, `Hallorama.Phase1–Phase4` `15/15` ok, 3-tab Director Studio + staging-validated API, `chaos_bot` 1,000 runs OK, `validate data` OK, `pytest` `50/50` |
 | **Phase 5** | Multi-District Scaling (`D01`–`D12`) | `Tested` | UBT Editor `17/17` + Game `29/29` ok, `build_district_maps.py --all` (`10 built, 2 skipped_locked_readonly`), 12 OFPA district folders (`3.19 MB` total LFS), `Hallorama.Phase1–Phase5` `18/18` ok, `chaos_bot` `2,000` runs OK (`0.68s`), `validate data` OK (`districts=12`), `pytest` `56/56` |
+| **Milestone 1** | Living-World Architecture Upgrade (`ADR-005`–`ADR-011`, `SCHEMA.json` v2 backward-compatible extensions, `assets_manifest.json` zero-copy `vault://` registry, Open-World Chaos Bot `dev`/`release` modes) + `D01`/`D12` lighting & preview-mesh fix | `Tested` | UBT Editor `8/8` ok, `L_D01_Foundry` (`11` actors/OFPA) & `L_D12_Spire` (`8` actors/OFPA) rebuilt, `Hallorama.Phase1–Phase5` `18/18` ok, `validate data` OK (`assets_manifest=1`, `districts=12`), `chaos_bot --runs 2000 --seed 42` OK (`dev` `0.839s`, `release` `0.797s`), `pytest` `59/59` |
 
 ## Current Focus
-- Phase 5 verified on `feat/phase5-multi-district-scaling` (ready for audit & commit; do not commit yet):
-  - All 12 districts (`D01`–`D12`) wired in a strongly connected Sky-Warp graph reusing shared modular kit binaries (0 new `.glb`/`.png` added; total repo LFS `3.19 MB`).
-  - Last-match wins `fog_overrides` precedence synchronized between `UHalloramaFogControllerComponent` and `tools/validators/chaos_bot.py` (`D04`, `D08`, `D11`, `D12` verified).
-  - Batch scaffolding CLI (`tools/scaffold/`) + `POST /api/scaffold` endpoint + Quick Scaffold UI panel added with staging validation, path-traversal rejection, and duplicate-ID `422` guards.
-  - Non-Editor Game target (`HalloramaProto Win64 Development`) compiled cleanly alongside `HalloramaProtoEditor`.
-  - Team onboarding docs (`README.md`, `CONTRIBUTING.md`) added; CI updated to 2,000-run Chaos Bot (`--max-elapsed-sec 10.0`).
+- Milestone 1 + `D01`/`D12` lighting/preview fix verified on `feat/phase6-playable-vertical-slice` (NOT committed yet):
+  - `AHalloramaEntityActor` now renders `Intact_0` immediately in the Editor viewport (`OnConstruction`, `PostLoad`, `PostEditChangeProperty`) and for no-`world_var` props in `BeginPlay()`.
+  - `build_district_maps.py` merged with Phase 5 (`--all`, LFS-lock-safe skipping, report JSON) plus downward sun (`Rotator(roll=0, pitch=-42, yaw=30)`), `ASkyAtmosphere`, `SkyLight` real-time capture, capped fog density (`<= 0.03`), direct `Intact_0` mesh/material assignment, framed `PlayerStart`/camera, and in-place `--force-overwrite` rebuild for read-only `.umap` files.
+  - `DECISIONS.md` updated with `ADR-005`–`ADR-011`; `SCHEMA.json` extended backward-compatibly (`schema_version`: `"1.0.0" | "2.0.0"`) with all 11 optional v2 doc types, `sub_missions`, `composite_clips` (`α+β+γ+δ`), `placements`/`formation`, `vault://` pointers, entity `stats`/refs, and co-op + `trigger_circles`.
+  - `data/assets_manifest.json` seeded with 33 SHA-256-verified compiled `assets/` pointers (zero `inbox/` references).
+  - `tools/validators/chaos_bot.py` adds `OPEN_HOOK` vs `SOFTLOCK` classification and `--mode dev|release` completion gate enforcement.
 
 ## Frozen Constraints Checklist
 - [x] `.gitignore` preserved (`inbox/` ignored, `.pytest_cache/` added)

@@ -1,8 +1,14 @@
 """Headless deterministic Chaos Bot simulator validating data/ state graphs & T_m invariants.
 
-Zero UE or Blender dependencies — runs quickly on GitHub Actions ubuntu-latest.
+Supports Milestone 1 Open-World mode classification:
+- `dev` mode (default): unresolved hooks tagged `open_hook: true` are recorded as non-fatal
+  `OPEN_HOOK` warnings, while unreachable outcomes, cycles, orphans, and missing
+  `skip_if_absent` guards fail as fatal `SOFTLOCK` / invariant errors.
+- `release` mode (`--mode release`): enforces `data/completion_gates/*.json` and fails on
+  any forbidden `OPEN_HOOK` or unsatisfied required outcome/district/signal.
+
 Usage:
-    python -m tools.validators.chaos_bot --data data --runs 2000 --seed 42
+    python -m tools.validators.chaos_bot --data data --runs 2000 --seed 42 --mode dev
 """
 
 from __future__ import annotations
@@ -48,7 +54,11 @@ def eval_district_fog_mood(ddoc: dict[str, Any], state: dict[str, int]) -> str:
 
 
 def _load_bundle(data_dir: Path) -> dict[str, Any]:
-    world_vars = json.loads((data_dir / "world_vars.json").read_text(encoding="utf-8"))["variables"]
+    wv_raw = json.loads((data_dir / "world_vars.json").read_text(encoding="utf-8"))
+    world_vars = dict(wv_raw["variables"])
+    if isinstance(wv_raw.get("dynamic_variables"), dict):
+        world_vars.update(wv_raw["dynamic_variables"])
+
     entities: dict[str, dict[str, Any]] = {}
     for p in sorted((data_dir / "entities").glob("*.json")):
         doc = json.loads(p.read_text(encoding="utf-8"))
@@ -68,12 +78,28 @@ def _load_bundle(data_dir: Path) -> dict[str, Any]:
         doc = json.loads(p.read_text(encoding="utf-8"))
         cutscenes[doc["cutscene_id"]] = doc
 
+    signals: dict[str, dict[str, Any]] = {}
+    signals_dir = data_dir / "signals"
+    if signals_dir.exists():
+        for p in sorted(signals_dir.glob("*.json")):
+            doc = json.loads(p.read_text(encoding="utf-8"))
+            for sig in doc.get("signals", []):
+                signals[sig["signal_id"]] = sig
+
+    completion_gates: list[dict[str, Any]] = []
+    gates_dir = data_dir / "completion_gates"
+    if gates_dir.exists():
+        for p in sorted(gates_dir.glob("*.json")):
+            completion_gates.append(json.loads(p.read_text(encoding="utf-8")))
+
     return {
         "world_vars": world_vars,
         "entities": entities,
         "districts": districts,
         "missions": missions,
         "cutscenes": cutscenes,
+        "signals": signals,
+        "completion_gates": completion_gates,
     }
 
 
@@ -89,6 +115,30 @@ def _bfs_reachable(start: str, adj: dict[str, list[str]]) -> set[str]:
     return visited
 
 
+def _collect_open_hooks(bundle: dict[str, Any]) -> list[str]:
+    hooks: list[str] = []
+    for sig_id, sig in sorted(bundle["signals"].items()):
+        if sig.get("open_hook"):
+            hooks.append(f"OPEN_HOOK: signal '{sig_id}' is marked open_hook=true")
+    for mdoc in bundle["missions"]:
+        mid = mdoc["mission_id"]
+        if mdoc.get("open_hook"):
+            hooks.append(f"OPEN_HOOK: mission '{mid}' is marked open_hook=true")
+        for step in mdoc.get("steps", []):
+            if step.get("open_hook"):
+                hooks.append(f"OPEN_HOOK: mission '{mid}' step '{step.get('step_id')}' is marked open_hook=true")
+        for sm in mdoc.get("sub_missions", []):
+            if sm.get("open_hook"):
+                hooks.append(f"OPEN_HOOK: mission '{mid}' sub_mission '{sm.get('sub_id')}' is marked open_hook=true")
+            for step in sm.get("steps", []):
+                if step.get("open_hook"):
+                    hooks.append(
+                        f"OPEN_HOOK: mission '{mid}' sub_mission '{sm.get('sub_id')}' "
+                        f"step '{step.get('step_id')}' is marked open_hook=true"
+                    )
+    return hooks
+
+
 def _check_static_invariants(bundle: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     world_vars = bundle["world_vars"]
@@ -97,7 +147,6 @@ def _check_static_invariants(bundle: dict[str, Any]) -> list[str]:
     cutscenes = bundle["cutscenes"]
     missions = bundle["missions"]
 
-    # Districts: orphan entity/district refs, fog_mood validity, self-links
     fwd_adj: dict[str, list[str]] = {did: [] for did in districts}
     rev_adj: dict[str, list[str]] = {did: [] for did in districts}
     for did, ddoc in districts.items():
@@ -105,9 +154,7 @@ def _check_static_invariants(bundle: dict[str, Any]) -> list[str]:
             errors.append(f"INVALID_FOG_MOOD: district '{did}' has fog_mood '{ddoc.get('fog_mood')}'")
         for idx, ov in enumerate(ddoc.get("fog_overrides", [])):
             if ov.get("fog_mood") not in VALID_FOG_MOODS:
-                errors.append(
-                    f"INVALID_FOG_MOOD: district '{did}' fog_overrides[{idx}] has '{ov.get('fog_mood')}'"
-                )
+                errors.append(f"INVALID_FOG_MOOD: district '{did}' fog_overrides[{idx}] has '{ov.get('fog_mood')}'")
             cond = ov.get("condition", {})
             vk = cond.get("var")
             if vk not in world_vars:
@@ -124,18 +171,14 @@ def _check_static_invariants(bundle: dict[str, Any]) -> list[str]:
                 fwd_adj[did].append(cdid)
                 rev_adj[cdid].append(did)
 
-    # Full Sky-Warp graph connectivity (strongly connected across all loaded districts)
     if len(districts) > 1:
         root = "D01" if "D01" in districts else sorted(districts.keys())[0]
         reachable_fwd = _bfs_reachable(root, fwd_adj)
         reachable_rev = _bfs_reachable(root, rev_adj)
         for did in sorted(districts.keys()):
             if did not in reachable_fwd or did not in reachable_rev:
-                errors.append(
-                    f"ISOLATED_DISTRICT: district '{did}' is unreachable or trapped relative to '{root}'"
-                )
+                errors.append(f"ISOLATED_DISTRICT: district '{did}' is unreachable or trapped relative to '{root}'")
 
-    # Cutscenes: orphan refs + skip_if_absent guard for cues requiring mutable entities
     for cid, cdoc in cutscenes.items():
         if cdoc.get("district_id") not in districts:
             errors.append(f"ORPHAN_DISTRICT: cutscene '{cid}' references missing '{cdoc.get('district_id')}'")
@@ -160,7 +203,6 @@ def _check_static_invariants(bundle: dict[str, Any]) -> list[str]:
                         f"uses undeclared {vk}=={cond.get('value')}"
                     )
 
-    # Missions: orphan IDs, fallback rules, reachable conditions & outcomes
     for mdoc in missions:
         mid = mdoc["mission_id"]
         for field in ("source_district", "target_district"):
@@ -187,9 +229,7 @@ def _check_static_invariants(bundle: dict[str, Any]) -> list[str]:
         for dl in mdoc.get("deadlines", []):
             dlid = dl.get("deadline_id")
             if dl.get("fallback_rule") not in VALID_FALLBACK_RULES:
-                errors.append(
-                    f"INVALID_FALLBACK_RULE: deadline '{dlid}' rule '{dl.get('fallback_rule')}'"
-                )
+                errors.append(f"INVALID_FALLBACK_RULE: deadline '{dlid}' rule '{dl.get('fallback_rule')}'")
             fa = dl.get("fallback_action", {})
             if "cutscene_id" in fa and fa["cutscene_id"] not in cutscenes:
                 errors.append(f"ORPHAN_CUTSCENE: deadline '{dlid}' fallback references '{fa['cutscene_id']}'")
@@ -220,7 +260,6 @@ def _can_reach_any_outcome(
     world_vars: dict[str, dict[str, Any]],
     current_state: dict[str, int],
 ) -> bool:
-    """Check if at least one declared outcome is still achievable under echo vs locked rules."""
     for outcome in mission.get("outcomes", []):
         possible = True
         for cond in outcome.get("conditions", []):
@@ -258,18 +297,61 @@ def _set_var(
     return "ok"
 
 
+def _evaluate_release_gates(
+    bundle: dict[str, Any],
+    stats: dict[str, Any],
+    open_hooks: list[str],
+) -> list[str]:
+    gate_errors: list[str] = []
+    gates = bundle["completion_gates"]
+    districts = bundle["districts"]
+    signals = bundle["signals"]
+    outcomes_hit = stats["outcomes_hit"]
+
+    if not gates:
+        # Default release rule: zero OPEN_HOOKs allowed.
+        for h in open_hooks:
+            gate_errors.append(f"RELEASE_GATE_BLOCKED: {h}")
+        return gate_errors
+
+    for gate in gates:
+        gid = gate.get("gate_id", "?")
+        if gate.get("forbid_open_hooks", True) and open_hooks:
+            for h in open_hooks:
+                gate_errors.append(f"RELEASE_GATE[{gid}]: forbidden {h}")
+        for did in gate.get("required_districts", []):
+            if did not in districts:
+                gate_errors.append(f"RELEASE_GATE[{gid}]: missing required district '{did}'")
+        for sig_id in gate.get("required_signals", []):
+            if sig_id not in signals:
+                gate_errors.append(f"RELEASE_GATE[{gid}]: missing required signal '{sig_id}'")
+        for oid in gate.get("required_outcomes", []):
+            if outcomes_hit.get(oid, 0) == 0:
+                gate_errors.append(f"RELEASE_GATE[{gid}]: required outcome '{oid}' never reached")
+    return gate_errors
+
+
 def run_chaos_bot(
     data_dir: Path,
     runs: int = 1000,
     seed: int = 42,
     max_steps: int = 24,
     max_elapsed_sec: float | None = None,
+    mode: str = "dev",
 ) -> tuple[bool, dict[str, Any], list[str]]:
+    if mode not in ("dev", "release"):
+        raise ValueError(f"Invalid mode '{mode}' (expected 'dev' or 'release')")
+
     t0 = time.perf_counter()
     bundle = _load_bundle(data_dir)
+    open_hooks = _collect_open_hooks(bundle)
     static_errors = _check_static_invariants(bundle)
     if static_errors:
-        return False, {"seed": seed, "runs_completed": 0, "static_errors": static_errors}, static_errors
+        return (
+            False,
+            {"seed": seed, "mode": mode, "runs_completed": 0, "open_hooks": open_hooks, "static_errors": static_errors},
+            static_errors,
+        )
 
     world_vars = bundle["world_vars"]
     districts = bundle["districts"]
@@ -282,10 +364,14 @@ def run_chaos_bot(
 
     stats: dict[str, Any] = {
         "seed": seed,
+        "mode": mode,
         "runs_completed": 0,
         "districts_count": len(district_ids),
         "missions_count": len(missions),
         "cutscenes_count": len(cutscenes),
+        "signals_count": len(bundle["signals"]),
+        "open_hooks_count": len(open_hooks),
+        "open_hooks": open_hooks,
         "outcomes_hit": {},
         "locked_rejections": 0,
         "warps": 0,
@@ -306,7 +392,6 @@ def run_chaos_bot(
         in_cutscene = False
 
         for step_idx in range(max_steps):
-            # Softlock invariant across ALL loaded missions.
             for mdoc in missions:
                 if not _can_reach_any_outcome(mdoc, world_vars, state):
                     err = (
@@ -334,7 +419,6 @@ def run_chaos_bot(
                     if new_fog != last_fog:
                         stats["fog_mood_transitions"] += 1
                         last_fog = new_fog
-                # Cancel any deadline whose success_condition is now met
                 for dl in all_deadlines:
                     sc = dl.get("success_condition")
                     if sc and dl["deadline_id"] in active_timers:
@@ -409,9 +493,15 @@ def run_chaos_bot(
                     "parent_save_id": parent,
                     "district_id": current_district,
                     "delta": delta,
-                    "timers": {k: {"remaining_sec": v["remaining_sec"], "pause_in_cutscene": v["pause_in_cutscene"],
-                                   "include_teleport_travel": v["include_teleport_travel"], "def": v["def"]}
-                               for k, v in active_timers.items()},
+                    "timers": {
+                        k: {
+                            "remaining_sec": v["remaining_sec"],
+                            "pause_in_cutscene": v["pause_in_cutscene"],
+                            "include_teleport_travel": v["include_teleport_travel"],
+                            "def": v["def"],
+                        }
+                        for k, v in active_timers.items()
+                    },
                 })
                 if len(saves) > 5:
                     saves.pop(0)
@@ -439,7 +529,6 @@ def run_chaos_bot(
                                     stats["cue_skips"] += 1
                                     trace.append(f"cue_skip({cue['cue_id']})")
 
-        # Record any satisfied outcomes across all missions
         for mdoc in missions:
             for out in mdoc.get("outcomes", []):
                 if all(_eval_op(state[c["var"]], c["op"], c["value"]) for c in out.get("conditions", [])):
@@ -448,7 +537,6 @@ def run_chaos_bot(
 
         stats["runs_completed"] += 1
 
-    # Post-run reachability check across all missions
     if runs >= 200:
         for mdoc in missions:
             for out in mdoc.get("outcomes", []):
@@ -459,17 +547,20 @@ def run_chaos_bot(
                         f"was never hit across {runs} runs (seed={seed})"
                     ]
 
-    # Verify fog override evaluation across all districts on default + non-zero states
     for did, ddoc in districts.items():
         default_state = {k: int(world_vars[k]["default_value"]) for k in var_keys}
         if eval_district_fog_mood(ddoc, default_state) not in VALID_FOG_MOODS:
             return False, stats, [f"INVALID_FOG_EVAL district={did} on default state"]
 
+    if mode == "release":
+        gate_errors = _evaluate_release_gates(bundle, stats, open_hooks)
+        if gate_errors:
+            stats["elapsed_sec"] = round(time.perf_counter() - t0, 3)
+            return False, stats, gate_errors
+
     stats["elapsed_sec"] = round(time.perf_counter() - t0, 3)
     if max_elapsed_sec is not None and stats["elapsed_sec"] > max_elapsed_sec:
-        return False, stats, [
-            f"PERF_BUDGET_EXCEEDED: elapsed {stats['elapsed_sec']}s > max {max_elapsed_sec}s"
-        ]
+        return False, stats, [f"PERF_BUDGET_EXCEEDED: elapsed {stats['elapsed_sec']}s > max {max_elapsed_sec}s"]
 
     return True, stats, []
 
@@ -481,6 +572,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-steps", type=int, default=24)
     parser.add_argument("--max-elapsed-sec", type=float, default=None)
+    parser.add_argument("--mode", choices=["dev", "release"], default="dev")
     args = parser.parse_args(argv)
 
     ok, stats, errors = run_chaos_bot(
@@ -489,9 +581,10 @@ def main(argv: list[str] | None = None) -> int:
         seed=args.seed,
         max_steps=args.max_steps,
         max_elapsed_sec=args.max_elapsed_sec,
+        mode=args.mode,
     )
     if not ok:
-        print(f"CHAOS BOT FAILED (seed={args.seed}, errors={len(errors)})")
+        print(f"CHAOS BOT FAILED (mode={args.mode}, seed={args.seed}, errors={len(errors)})")
         for err in errors:
             print(f"  - {err}")
         return 1
